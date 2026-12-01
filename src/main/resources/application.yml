@@ -11,4 +11,7 @@ spring:
 mybatis:
   configuration:
     map-underscore-to-camel-case: true
-    log-impl: org.apache.ibatis.logging.stdout.StdOutImpl
+
+    # 禁用 MyBatis SQL 日志输出，
+    # 避免用户密码哈希等敏感数据库参数被记录。
+    log-impl: org.apache.ibatis.logging.nologging.NoLoggingImpl
