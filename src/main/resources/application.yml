@@ -5,6 +5,9 @@ spring:
     deserialization:
       fail-on-unknown-properties: true
 
+    # data 为 null 时也保留 JSON 字段
+    default-property-inclusion: always
+
   datasource:
     driver-class-name: com.mysql.cj.jdbc.Driver
     url: jdbc:mysql://localhost:3306/trade_sim
