@@ -70,6 +70,24 @@
             <version>4.0.1</version>
             <scope>test</scope>
         </dependency>
+
+        <!--
+    Spring Security Crypto 密码安全组件。
+
+    用于用户注册时生成 BCrypt 密码哈希，
+    以及用户登录时验证原始密码与密码哈希是否匹配。
+
+    依赖版本由 Spring Boot Parent 统一管理，
+    无需手动指定 version。
+
+    仅引入密码安全组件，不引入完整的 Spring Security，
+    避免在当前阶段启用默认 Web 安全认证配置。
+-->
+        <dependency>
+            <groupId>org.springframework.security</groupId>
+            <artifactId>spring-security-crypto</artifactId>
+        </dependency>
+
     </dependencies>
 
     <build>
