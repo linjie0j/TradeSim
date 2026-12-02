@@ -1,5 +1,6 @@
 package com.tradesim.user.controller;
 
+import jakarta.validation.Valid;
 import com.tradesim.pojo.Result;
 import com.tradesim.user.dto.RegisterRequest;
 import com.tradesim.user.service.UserService;
@@ -64,7 +65,7 @@ public class UserController {
             produces = MediaType.APPLICATION_JSON_VALUE
     )
     public ResponseEntity<Result<Void>> register(
-            @RequestBody(required = false) RegisterRequest request) {
+            @Valid @RequestBody(required = false) RegisterRequest request) {
 
         // 1. 调用 Service 完成注册业务。
         // 如果注册失败，异常将继续向上传播，

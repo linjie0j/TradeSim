@@ -100,26 +100,47 @@ class UserServiceImplTest {
      * 模拟 MyBatis 在 INSERT 成功后，
      * 将数据库生成的主键回填到 SysUser 对象。
      */
+
+    /**
+     * 配置正常注册所需的模拟行为。
+     *
+     * 默认使用标准测试用户名。
+     */
     private void mockSuccessfulRegistration(String password) {
 
-        when(userMapper.findByUsername(VALID_USERNAME))
+        mockSuccessfulRegistration(VALID_USERNAME, password);
+    }
+
+    /**
+     * 配置指定用户名和密码的正常注册模拟行为。
+     *
+     * @param username 规范化后的预期用户名
+     * @param password 原始密码
+     */
+    private void mockSuccessfulRegistration(
+            String username,
+            String password) {
+
+        // 模拟用户名不存在。
+        when(userMapper.findByUsername(username))
                 .thenReturn(null);
 
+        // 模拟密码哈希。
         when(passwordEncoder.encode(password))
                 .thenReturn(MOCK_PASSWORD_HASH);
 
+        // 模拟数据库插入成功及主键回填。
         when(userMapper.insert(any(SysUser.class)))
                 .thenAnswer(invocation -> {
 
                     SysUser user = invocation.getArgument(0);
 
-                    // 模拟 MyBatis 自增主键回填。
                     user.setId(10001L);
 
-                    // 模拟 INSERT 成功影响一条记录。
                     return 1;
                 });
     }
+
 
     /**
      * T01：正常注册。
@@ -214,7 +235,21 @@ class UserServiceImplTest {
     @Test
     void testPasswordAt64CodePointBoundary() {
 
-        String password = "A1" + "x".repeat(62);
+        String supplementaryCharacter =
+                new String(Character.toChars(0x1F600));
+
+        // 2个字符 + 61个x + 1个补充平面字符 = 64个码点。
+        String password =
+                "A1" + "x".repeat(61) + supplementaryCharacter;
+
+        // Unicode码点数量为64。
+        assertEquals(
+                64,
+                password.codePointCount(0, password.length())
+        );
+
+        // UTF-16代码单元数量为65。
+        assertEquals(65, password.length());
 
         mockSuccessfulRegistration(password);
 
@@ -364,6 +399,99 @@ class UserServiceImplTest {
 
         verifyNoInteractions(passwordEncoder);
     }
+
+
+    /**
+     * T14：用户名恰好为4个字符时允许注册。
+     */
+    @Test
+    void testUsernameAt4CharacterBoundary() {
+
+        String rawUsername = "Ab_1";
+        String normalizedUsername = "ab_1";
+
+        mockSuccessfulRegistration(
+                normalizedUsername,
+                VALID_PASSWORD
+        );
+
+        assertDoesNotThrow(() ->
+                userService.register(
+                        createRequest(rawUsername, VALID_PASSWORD)
+                )
+        );
+
+        ArgumentCaptor<SysUser> captor =
+                ArgumentCaptor.forClass(SysUser.class);
+
+        verify(userMapper).insert(captor.capture());
+
+        assertEquals(
+                normalizedUsername,
+                captor.getValue().getUsername()
+        );
+    }
+
+    /**
+     * T15：用户名恰好为20个字符时允许注册。
+     */
+    @Test
+    void testUsernameAt20CharacterBoundary() {
+
+        String rawUsername = "A".repeat(20);
+        String normalizedUsername = "a".repeat(20);
+
+        mockSuccessfulRegistration(
+                normalizedUsername,
+                VALID_PASSWORD
+        );
+
+        assertDoesNotThrow(() ->
+                userService.register(
+                        createRequest(rawUsername, VALID_PASSWORD)
+                )
+        );
+
+        ArgumentCaptor<SysUser> captor =
+                ArgumentCaptor.forClass(SysUser.class);
+
+        verify(userMapper).insert(captor.capture());
+
+        assertEquals(
+                normalizedUsername,
+                captor.getValue().getUsername()
+        );
+    }
+
+    /**
+     * T16：密码恰好为8个Unicode码点时允许注册。
+     */
+    @Test
+    void testPasswordAt8CodePointBoundary() {
+
+        // 7个ASCII字符 + 1个补充平面Unicode字符 = 8个码点。
+        String supplementaryCharacter =
+                new String(Character.toChars(0x1F600));
+
+        String password = "A1abcde" + supplementaryCharacter;
+
+        assertEquals(
+                8,
+                password.codePointCount(0, password.length())
+        );
+
+        mockSuccessfulRegistration(password);
+
+        assertDoesNotThrow(() ->
+                userService.register(
+                        createRequest(VALID_USERNAME, password)
+                )
+        );
+
+        verify(passwordEncoder).encode(password);
+        verify(userMapper).insert(any(SysUser.class));
+    }
+
 
     /**
      * 构造模拟 MySQL 重复键异常。
