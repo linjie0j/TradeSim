@@ -3,7 +3,7 @@
   "info": {
     "title": "TradeSim v0.1.0 用户模块",
     "version": "0.1.0",
-    "description": "设计契约，接口尚未实现。详见 v0.1.0-user-api.md；公共规范1.1：code=0、message=success。所有示例均为虚构。"
+    "description": "依据 ADR-001：U001 已验收，U002–U004 为 Servlet Session 待实现契约。公共规范 1.2：code=0、message=success。所有示例均为虚构。"
   },
   "servers": [
     {
@@ -364,7 +364,7 @@
           "用户模块"
         ],
         "summary": "U002 用户登录",
-        "description": "匿名；正确密码且用户正常才签发JWT，默认有效期7200秒。",
+        "description": "匿名；BCrypt 验证密码且用户正常后创建或更新 HttpSession，更新 Session ID；通过 Set-Cookie 返回 JSESSIONID，JSON data 固定 null。失败登录不创建或升级认证会话；既有有效会话保持不变。",
         "security": [],
         "requestBody": {
           "required": true,
@@ -390,6 +390,14 @@
                   "type": "string",
                   "example": "no-store"
                 }
+              },
+              "Set-Cookie": {
+                "description": "新生成或更新的会话标识；本地 HTTP 示例，正式 HTTPS 必须 Secure；示例值不是可用会话。",
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "example": "JSESSIONID=<opaque-session-id>; Path=/; HttpOnly; SameSite=Lax"
+                }
               }
             },
             "content": {
@@ -403,11 +411,7 @@
                     "value": {
                       "code": 0,
                       "message": "success",
-                      "data": {
-                        "accessToken": "<signed-jwt>",
-                        "tokenType": "Bearer",
-                        "expiresIn": 7200
-                      }
+                      "data": null
                     }
                   }
                 }
@@ -486,6 +490,14 @@
                 "schema": {
                   "type": "string",
                   "example": "no-store"
+                }
+              },
+              "WWW-Authenticate": {
+                "description": "应用自定义 Session challenge（非标准注册认证方案；客户端调用登录接口，不使用 Bearer）。",
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "example": "Session realm=\"TradeSim\""
                 }
               }
             },
@@ -763,10 +775,10 @@
           "用户模块"
         ],
         "summary": "U003 获取当前用户信息",
-        "description": "验证JWT并查询当前用户状态，依据sub返回身份；忽略额外身份Query参数。",
+        "description": "必须携带有效 JSESSIONID Cookie；只获取已存在的服务端 Session 中的用户 ID，检查最新用户状态。无 Cookie/空值 1006；非空 Cookie 无有效认证会话或用户不存在 1007；停用 1005 并使会话失效；忽略额外身份 Query 参数。",
         "security": [
           {
-            "bearerAuth": []
+            "sessionAuth": []
           }
         ],
         "responses": {
@@ -816,10 +828,11 @@
                 }
               },
               "WWW-Authenticate": {
-                "description": "Bearer challenge；无效凭证带 error=\"invalid_token\"",
+                "description": "应用自定义 Session challenge（非标准注册认证方案；客户端调用登录接口，不使用 Bearer）。",
+                "required": true,
                 "schema": {
                   "type": "string",
-                  "example": "Bearer realm=\"TradeSim\", error=\"invalid_token\""
+                  "example": "Session realm=\"TradeSim\""
                 }
               }
             },
@@ -1052,14 +1065,180 @@
           }
         }
       }
+    },
+    "/api/v1/auth/logout": {
+      "post": {
+        "operationId": "logout",
+        "tags": [
+          "用户模块"
+        ],
+        "summary": "U004 用户退出登录",
+        "description": "Cookie 可选；销毁当前有效 Session，始终清理 JSESSIONID Cookie。无会话、过期会话、重复退出均返回 200/0/null；不创建 Session。",
+        "security": [
+          {
+            "sessionAuth": []
+          },
+          {}
+        ],
+        "responses": {
+          "200": {
+            "description": "退出成功（含无有效会话、重复退出）",
+            "headers": {
+              "Cache-Control": {
+                "description": "禁止缓存",
+                "schema": {
+                  "type": "string",
+                  "example": "no-store"
+                }
+              },
+              "Set-Cookie": {
+                "description": "删除同名称、同 Path、同 Domain 范围 Cookie；Max-Age=0。正式 HTTPS 使用 Secure，属性顺序不作约定。",
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "example": "JSESSIONID=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LogoutResult"
+                },
+                "examples": {
+                  "success": {
+                    "summary": "success",
+                    "value": {
+                      "code": 0,
+                      "message": "success",
+                      "data": null
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "系统内部错误",
+            "headers": {
+              "Cache-Control": {
+                "description": "禁止缓存",
+                "schema": {
+                  "type": "string",
+                  "example": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "code": {
+                      "type": "integer",
+                      "format": "int32",
+                      "enum": [
+                        1099
+                      ]
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": "object",
+                      "nullable": true,
+                      "enum": [
+                        null
+                      ],
+                      "description": "固定为 null"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "message",
+                    "data"
+                  ],
+                  "additionalProperties": false
+                },
+                "examples": {
+                  "code1099": {
+                    "summary": "系统内部错误",
+                    "value": {
+                      "code": 1099,
+                      "message": "系统内部错误",
+                      "data": null
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "服务暂不可用",
+            "headers": {
+              "Cache-Control": {
+                "description": "禁止缓存",
+                "schema": {
+                  "type": "string",
+                  "example": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "code": {
+                      "type": "integer",
+                      "format": "int32",
+                      "enum": [
+                        1098
+                      ]
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": "object",
+                      "nullable": true,
+                      "enum": [
+                        null
+                      ],
+                      "description": "固定为 null"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "message",
+                    "data"
+                  ],
+                  "additionalProperties": false
+                },
+                "examples": {
+                  "code1098": {
+                    "summary": "服务暂不可用",
+                    "value": {
+                      "code": 1098,
+                      "message": "服务暂不可用",
+                      "data": null
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
     "securitySchemes": {
-      "bearerAuth": {
-        "type": "http",
-        "scheme": "bearer",
-        "bearerFormat": "JWT"
+      "sessionAuth": {
+        "type": "apiKey",
+        "in": "cookie",
+        "name": "JSESSIONID",
+        "description": "Servlet Session Cookie；由登录响应 Set-Cookie 写入客户端 Cookie Jar，非手动生成的 API Key；会话可在服务端失效。"
       }
     },
     "schemas": {
@@ -1152,35 +1331,6 @@
         ],
         "additionalProperties": false
       },
-      "LoginData": {
-        "type": "object",
-        "properties": {
-          "accessToken": {
-            "type": "string",
-            "example": "<signed-jwt>",
-            "description": "占位符非可用Token"
-          },
-          "tokenType": {
-            "type": "string",
-            "enum": [
-              "Bearer"
-            ]
-          },
-          "expiresIn": {
-            "type": "integer",
-            "format": "int32",
-            "minimum": 1,
-            "example": 7200,
-            "description": "默认7200秒，按配置返回"
-          }
-        },
-        "required": [
-          "accessToken",
-          "tokenType",
-          "expiresIn"
-        ],
-        "additionalProperties": false
-      },
       "RegistrationResult": {
         "type": "object",
         "properties": {
@@ -1230,7 +1380,12 @@
             ]
           },
           "data": {
-            "$ref": "#/components/schemas/LoginData"
+            "type": "object",
+            "nullable": true,
+            "enum": [
+              null
+            ],
+            "description": "固定为 null"
           }
         },
         "required": [
@@ -1258,6 +1413,38 @@
           },
           "data": {
             "$ref": "#/components/schemas/UserProfile"
+          }
+        },
+        "required": [
+          "code",
+          "message",
+          "data"
+        ],
+        "additionalProperties": false
+      },
+      "LogoutResult": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "integer",
+            "format": "int32",
+            "enum": [
+              0
+            ]
+          },
+          "message": {
+            "type": "string",
+            "enum": [
+              "success"
+            ]
+          },
+          "data": {
+            "type": "object",
+            "nullable": true,
+            "enum": [
+              null
+            ],
+            "description": "固定为 null"
           }
         },
         "required": [

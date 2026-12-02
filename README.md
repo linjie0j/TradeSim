@@ -62,7 +62,8 @@ TradeSim 希望实现一个具有真实证券交易业务特征的模拟交易�
 | MySQL | 8.0.46 | 关系型数据库 |
 | Lombok | 项目依赖 | 简化 Java 样板代码 |
 | Jackson | Jackson 3 | JSON 序列化与反序列化 |
-| Spring Security Crypto | 项目依赖 | BCrypt 密码哈希 |
+| Spring Security Crypto | 项目依赖 | BCrypt 密码哈希（不引入 Spring Security 认证框架） |
+| Servlet HttpSession | v0.1.0 已确定，待实现 | 服务端会话认证；JSESSIONID Cookie |
 | Maven | Maven Wrapper | 项目构建与依赖管理 |
 
 ### 2.2 测试技术
@@ -88,8 +89,8 @@ TradeSim 希望实现一个具有真实证券交易业务特征的模拟交易�
 
 以下技术不属于当前已经完成的技术实现，将根据业务发展逐步引入：
 
-- Spring Security：身份认证与权限控制。
-- JWT：无状态身份认证。
+- JWT：v0.2.0 学习及身份认证升级。
+- Spring Security：是否引入在 v0.2.0 按实际需求另行评估。
 - Redis：缓存、行情数据及必要的并发控制。
 - Nginx：前后端部署及反向代理。
 - Docker：应用容器化部署。
@@ -139,6 +140,8 @@ MySQL
 - BusinessException：自定义业务异常。
 - GlobalExceptionHandler：全局异常处理。
 - PasswordEncoder：密码哈希处理。
+- JacksonConfig：严格 JSON 反序列化。
+- Bean Validation：请求参数校验。
 
 统一响应示例：
 
@@ -159,6 +162,10 @@ MySQL
   "data": null
 }
 ```
+
+### 3.3 身份认证路线
+
+依据 [ADR-001](docs/decisions/ADR-001-session-authentication-v0.1.0.md)，v0.1.0 使用 Servlet HttpSession、JSESSIONID Cookie 与服务器内存会话，只保存用户 ID。登录成功更新 Session ID，当前用户接口检查最新用户状态，退出销毁 Session 并清理 Cookie。空闲超时在实现阶段确定；服务器重启后会话失效。登录、退出、当前用户响应采用 `Cache-Control: no-store`。本版本不引入 JWT、Redis、Spring Security 认证框架；JWT 升级安排在 v0.2.0。
 
 ---
 
@@ -220,6 +227,8 @@ TradeSim/
 ├── docs/
 │   ├── api/
 │   ├── database/
+│   ├── decisions/
+│   │   └── ADR-001-session-authentication-v0.1.0.md
 │   └── product/
 │
 ├── pom.xml
@@ -257,6 +266,8 @@ TradeSim/
 - [x] BusinessException 业务异常
 - [x] GlobalExceptionHandler 全局异常处理
 - [x] 公共组件测试
+- [x] Jackson 严格 JSON 反序列化
+- [x] Bean Validation 参数校验
 
 #### 数据库
 
@@ -280,30 +291,36 @@ TradeSim/
 - [x] 用户注册 Controller
 - [x] 用户注册单元测试
 - [x] 用户注册集成测试
+- [x] Apifox 注册接口验收
+
+截至 2026-12-02，最近一次全量回归：68 项通过，0 failures、0 errors、0 skipped（认证升级前基线）。
 
 ### 5.2 正在开发
 
 - [ ] 用户登录接口
-- [ ] JWT 身份认证
+- [ ] HttpSession 身份认证与 Session ID 更新
 - [ ] 当前用户信息查询
-- [ ] 基础权限控制
+- [ ] 用户退出登录与 Session/Cookie 清理
+- [ ] Session 失效与用户状态检查
 - [ ] 用户模块完整 HTTP 接口测试
 - [ ] v0.1.0 用户模块验收
 
 ### 5.3 后续规划
 
-| 版本 | 阶段目标 | 主要内容 |
-|---|---|---|
-| v0.1.0 | 用户基础模块 | 注册、登录、认证、权限 |
-| v0.2.0 | 模拟账户 | 开户、账户状态、初始虚拟资金 |
-| v0.3.0 | 资金管理 | 资金流水、冻结解冻、事务与幂等 |
-| v0.4.0 | 证券与行情 | 证券基础信息、行情、自选股 |
-| v0.5.0 | 缓存优化 | Redis 行情缓存 |
-| v0.6.0 | 交易委托 | 买入、卖出、撤单、委托管理 |
-| v0.7.0 | 成交与持仓 | 模拟成交、持仓、交易记录 |
-| v0.8.0 | 结算与分析 | 交易结算、对账、投资分析 |
-| v0.9.0 | 撮合优化 | 独立模拟撮合引擎 |
-| v1.0.0 | 项目完善 | 风控、审计、测试、部署与文档 |
+| 版本 | 主要目标 |
+|---|---|
+| v0.1.0 | 用户基础模块：注册、登录、Session、当前用户、退出 |
+| v0.2.0 | JWT 学习与身份认证升级 |
+| v0.3.0 | 模拟证券账户模块 |
+| v0.4.0 | 资金管理、事务与并发 |
+| v0.5.0 | 证券基础信息与行情 |
+| v0.6.0 | Redis 行情缓存 |
+| v0.7.0 | 证券委托、撤单 |
+| v0.8.0 | 模拟成交、持仓与交易闭环 |
+| v0.9.0 | 清算对账、投资分析与风控 |
+| v1.0.0 | 完整项目测试、部署及发布 |
+
+独立撮合引擎继续保留为项目长期目标，具体版本归属在相关业务设计阶段确定。
 
 注：版本规划是目标路线，不代表相关功能已经实现。
 
@@ -393,13 +410,14 @@ macOS / Linux：
 
 ## 七、API 接口
 
-当前用户模块已实现注册接口。
+当前用户模块已实现并验收注册接口；其余三个接口为 v0.1.0 待实现契约。登录成功将通过 Set-Cookie 返回 JSESSIONID，不在 JSON 中返回 Token。
 
 | 方法 | 接口 | 功能 | 当前状态 |
 |---|---|---|---|
 | POST | `/api/v1/users` | 用户注册 | 已实现 |
 | POST | `/api/v1/auth/login` | 用户登录 | 待实现 |
-| GET | `/api/v1/users/me` | 获取当前用户 | 待实现 |
+| GET | `/api/v1/users/me` | 获取当前用户（Session Cookie） | 待实现 |
+| POST | `/api/v1/auth/logout` | 用户退出登录 | 待实现 |
 
 ### 用户注册
 
@@ -516,7 +534,7 @@ git push origin main
 - 优先保证业务逻辑正确，再考虑性能优化。
 - 重要业务操作使用数据库事务。
 - 关键业务数据必须具备必要的数据库约束。
-- 密码、Token 等敏感信息不得写入日志。
+- 密码、密码哈希、JSESSIONID、未来 Token 等敏感信息不得写入日志。
 - 新功能应包含必要的单元测试和集成测试。
 - 完成阶段任务后同步更新文档。
 - 避免过早引入复杂架构和不必要的技术。

@@ -1,12 +1,12 @@
 # TradeSim RESTful API 接口设计规范
 
-- 文档版本：1.1（修订稿）
+- 文档版本：1.2（Session 修订）
 - 当前开发版本：v0.1.0
 - API 主版本：v1
-- 日期：2026-12-01
+- 日期：2026-12-02
 - 适用范围：TradeSim 后端 JSON API；未来模块按版本逐步落实。
 
-> 本文是产品与后端接口约定，不代表功能已经实现。1.1 修订：依据「03 公共基础组件」对话中确定的 Result 设计，统一使用 `code/message/data`，成功码 0、成功提示 `success`，失败使用非零业务码。实际本地 Java 源码尚未直接核验；开发前确认 Jackson 保留 null 字段及现有工厂方法。详细用户接口以 `v0.1.0-user-api.md` 为准。
+> 本文依据已确认的 [ADR-001](../decisions/ADR-001-session-authentication-v0.1.0.md) 修订。保留 `code/message/data`、成功码 0、成功提示 `success` 及现有非零错误码。U001 已实现并验收，U002–U004 为待实现契约。详细用户接口以 `v0.1.0-user-api.md` 为准。
 
 ## 1. 基础约定
 
@@ -21,7 +21,7 @@
 | JSON 字段 | lowerCamelCase |
 | 请求与响应 | DTO/VO 与持久化实体分离；不直接暴露敏感字段 |
 | 响应 | 复用 `com.tradesim.pojo.Result` |
-| 接口文档 | Markdown + Apifox，后续可导出 OpenAPI |
+| 接口文档 | Markdown + OpenAPI + Apifox |
 
 项目版本 `v0.1.0` 和 API 版本 `/api/v1` 独立。新增兼容接口/可选字段无需增加 API 主版本；删除字段、改变类型、语义或错误码等破坏兼容的变更需评估 `/api/v2`，记录迁移说明。文档随代码一起维护。
 
@@ -37,13 +37,14 @@
 | PUT | `/api/v1/watchlists/{id}` | 完整替换示例 |
 | PATCH | `/api/v1/users/me` | 部分更新示例，后续版本 |
 | DELETE | `/api/v1/watchlist-items/{id}` | 删除资源示例 |
-| POST | `/api/v1/auth/login` | 登录并签发凭证 |
+| POST | `/api/v1/auth/login` | 登录并创建 Session |
+| POST | `/api/v1/auth/logout` | 销毁会话，幂等成功 |
 | POST | `/api/v1/orders/{orderId}/cancel` | 撤销委托，保留历史记录 |
 | POST | `/api/v1/accounts/{accountId}/deposits` | 创建模拟资金转入业务 |
 
 GET 不改变业务状态，不传 JSON 请求体。GET、PUT、DELETE 具有幂等语义；POST、PATCH 不默认保证幂等。重复 DELETE 可返回不同状态码，但目标资源最终均不存在。金融业务不得通过通用 DELETE 删除订单、成交或资金流水来表达撤单、冲正等业务动作。
 
-路径参数定位资源；查询参数用于过滤、排序、分页；JSON 请求体用于提交字段；认证凭证放请求头。示例：`GET /api/v1/orders?page=1&pageSize=20&status=PENDING`。
+路径参数定位资源；查询参数用于过滤、排序、分页；JSON 请求体用于提交字段；v0.1.0 认证凭证通过 Cookie 请求头传递。示例：`GET /api/v1/orders?page=1&pageSize=20&status=PENDING`。
 
 ## 3. HTTP 状态码与 Result
 
@@ -65,46 +66,36 @@ HTTP 状态表达协议层面的处理结果，`Result.code` 表达应用层结�
 | 500 Internal Server Error | 未预期服务器异常 |
 | 503 Service Unavailable | 服务暂不可用；适用时返回 Retry-After |
 
-受保护接口的 401 应带 `WWW-Authenticate: Bearer`（凭证无效时可加 `error="invalid_token"`）；登录错误不泄露用户名是否存在。网关、反向代理等基础设施产生的错误可能不具备 Result 格式，客户端需容错。
+v0.1.0 的 401 使用应用自定义 `WWW-Authenticate: Session realm="TradeSim"`（非标准注册认证方案，仅用于提示客户端调用登录接口）；不发送 Bearer challenge。401 表示登录凭据错误或没有有效身份，403 表示已确认身份但账户停用或权限不足。登录错误不泄露用户名是否存在。未来 v0.2.0 才评估 `WWW-Authenticate: Bearer`。网关、反向代理等基础设施产生的错误可能不具备 Result 格式，客户端需容错。
 
 ### 3.1 统一 JSON 响应（统一形态）
 
 成功（HTTP 200）：
 
 ```json
-{
-  "code": 0,
-  "message": "success",
-  "data": {"id": "1001", "username": "demo_user"}
-}
+{"code":0,"message":"success","data":{"id":"1001","username":"demo_user"}}
 ```
 
 失败（HTTP 409，示例业务码）：
 
 ```json
-{
-  "code": 1003,
-  "message": "用户名已存在",
-  "data": null
-}
+{"code":1003,"message":"用户名已存在","data":null}
 ```
 
-不需要业务数据的成功请求使用 `data: null`；空集合为 `[]`。默认保持三个字段稳定。`message` 为人可读提示，不作为客户端业务分支的判断依据；不返回 SQL、异常堆栈、密码哈希等内部数据。HTTP 成功时 code 为成功值；HTTP 失败时 code 为失败值。JSON 示例假定 null 字段会被序列化，需核对 Jackson 配置。
+不需要业务数据的成功请求使用 `data: null`；空集合为 `[]`。保持三个字段稳定。`message` 为人可读提示，不作为客户端业务分支的判断依据；不返回 SQL、异常堆栈、密码哈希等内部数据。HTTP 成功时 code=0；HTTP 失败时 code 为非零。保留 null 字段。复用现有 Result 工厂方法，不修改 Java 源码。
 
-### 3.2 业务错误码规划（建议值，尚未实现）
-
-保留 0 为成功，失败使用非零业务错误码（未预期系统错误统一 1099）。依据此前 Result 设计，已有 `error(Integer code, String message)` 工厂方法，无需预先增加全部异常类。业务码采用整数并保持全局唯一，不随意重编号。
+### 3.2 业务错误码
 
 | code | HTTP | 含义 |
 |---|---|---|
-| 0 | 2xx | 成功 |
+| 0 | 2xx | success |
 | 1001 | 400 | 参数校验失败 |
 | 1002 | 400 | JSON 格式错误 |
 | 1003 | 409 | 用户名已存在 |
 | 1004 | 401 | 用户名或密码错误 |
-| 1005 | 403 | 用户已停用（正确凭据后） |
-| 1006 | 401 | 未提供认证凭证 |
-| 1007 | 401 | 凭证无效或过期 |
+| 1005 | 403 | 用户已停用 |
+| 1006 | 401 | 未提供登录凭证（无 JSESSIONID 或空值） |
+| 1007 | 401 | 登录凭证无效或过期（有非空 JSESSIONID，但无有效已认证会话或用户不存在） |
 | 1008 | 403 | 权限不足 |
 | 1009 | 404 | 资源不存在 |
 | 1010 | 405 | 请求方法不支持 |
@@ -113,11 +104,11 @@ HTTP 状态表达协议层面的处理结果，`Result.code` 表达应用层结�
 | 1098 | 503 | 服务暂不可用 |
 | 1099 | 500 | 系统内部错误 |
 
-后续模块预留号段（不提前定义具体码）：2000–2999 账户与资金；3000–3999 证券与行情；4000–4999 委托与成交；5000–5999 持仓与资产；6000–6999 清算对账；7000–7999 风控；8000–8999 运营管理。公共错误复用已有 code，不按模块重复定义。
+保留现有枚举名称、编号和 message；TOKEN_MISSING/TOKEN_INVALID 在 v0.1.0 分别表达缺失及无效 Session 凭证，而不是 JWT。不新增错误码。后续模块预留号段（不提前定义具体码）：2000–2999 账户与资金；3000–3999 证券与行情；4000–4999 委托与成交；5000–5999 持仓与资产；6000–6999 清算对账；7000–7999 风控；8000–8999 运营管理。公共错误复用已有 code，不按模块重复定义。
 
 ## 4. 请求参数与数据类型
 
-请求体使用 `Content-Type: application/json`，可发送 `Accept: application/json`。字段小驼峰，例如 `username`、`createTime`、`availableBalance`；枚举建议大写下划线，例如 `ACTIVE`、`PENDING`、`PARTIALLY_FILLED`，具体枚举由版本接口文档定义。布尔用 JSON true/false，数量用整数，ID 对外建议统一为字符串（避免 JavaScript 长整数精度丢失），后端可用 Long 持久化。日期 `YYYY-MM-DD`，时间采用带时区的 ISO 8601，例如 `2026-12-01T09:00:00+08:00`；内部时间以 UTC 或明确统一的数据库时区处理，不能隐式依赖机器默认时区。
+有 JSON 请求体的接口使用 `Content-Type: application/json`，可发送 `Accept: application/json`。字段小驼峰，例如 `username`、`createTime`、`availableBalance`；枚举建议大写下划线，例如 `ACTIVE`、`PENDING`、`PARTIALLY_FILLED`，具体枚举由版本接口文档定义。布尔用 JSON true/false，数量用整数，ID 对外建议统一为字符串（避免 JavaScript 长整数精度丢失），后端可用 Long 持久化。日期 `YYYY-MM-DD`，时间采用带时区的 ISO 8601，例如 `2026-12-01T09:00:00+08:00`；内部时间以 UTC 或明确统一的数据库时区处理，不能隐式依赖机器默认时区。
 
 ### 4.1 金融精度（后续版本启用）
 
@@ -134,15 +125,32 @@ v0.1.0 约定：username 去除首尾空白、4–20 位英文字母数字下划
 
 ## 5. 认证与授权
 
+### 5.1 v0.1.0：Servlet Session
+
+登录成功响应（本地 HTTP 示例）：
+
+```http
+Set-Cookie: JSESSIONID=<opaque-session-id>; Path=/; HttpOnly; SameSite=Lax
+Cache-Control: no-store
+```
+
 受保护请求：
 
 ```http
-Authorization: Bearer <JWT>
+Cookie: JSESSIONID=<opaque-session-id>
 ```
 
-注册、登录匿名可访问；`GET /api/v1/users/me` 需要合法 Token。后端验证签名、允许的算法、有效期及配置的发行者/受众等声明，依据可信用户 ID 查询当前账户状态与权限；不能相信客户端传入的 role、status、userId，也不能只验证签名就忽略停用状态。Token 不得放 URL、公开仓库或日志中。密钥使用环境变量等安全配置方式，线上全程 HTTPS。认证失败返回 401，权限不足返回 403（隐藏资源存在性时可统一 404）。
+注册和登录可匿名访问；U003 需要有效会话；U004 接受有或无会话。使用 Spring Boot 默认 Servlet Session / HttpSession，服务器内存保存会话，只存必要用户 ID。登录正确且用户正常才创建或更新会话，并更新 Session ID（无既有会话时生成新 ID），防止会话固定攻击。受保护请求不得为未认证用户创建 Session，不接受 URL 中的会话 ID，不信任客户端传入的 userId、role、status；根据会话 ID 对应的服务端用户 ID 查询最新用户状态与权限。Session 空闲超时在实现阶段确定，不固定数值；重启导致已有会话失效。
 
-v0.1.0 JWT 有效期 2 小时（7200 秒），不引入 Refresh Token、Redis 黑名单和复杂 RBAC。退出登录由客户端清除凭证；已签发 Token 在到期前不因客户端退出而立即失效，这是已知限制。浏览器凭证存储策略在正式前端阶段另行设计；原型不保存真实密码。密码只接受必要请求，采用专用密码哈希（不使用明文或可逆加密）；响应、日志均不得包含密码/哈希。登录/注册响应建议 `Cache-Control: no-store`，用户敏感数据响应亦避免缓存。上线前需补齐登录防暴力尝试及其他必要安全措施。
+登出销毁服务端 Session，并发送同名、同 Path、同 Domain 范围的删除 Cookie（`Max-Age=0`）。即使无有效会话也成功，不能新建会话；重复请求的目标状态一致。无法确认已完成销毁的异常不得伪装为成功。
+
+Cookie 约定：HttpOnly；SameSite=Lax 作为同站开发初始方案；Path=/（当前根 context）；正式 HTTPS 必须 Secure，开发环境 localhost HTTP 不强制 Secure；不设置 Domain（host-only）。登录、退出、当前用户所有应用响应均采用 `Cache-Control: no-store`；U001 已验收契约不变。不得在 URL、日志、公开仓库或 JSON 响应中泄露真实 JSESSIONID、密码、哈希。Session Cookie 不作为 JSON 数据字段。这里仅确定契约，不在本阶段实现响应头或配置。
+
+Cookie 会自动携带，HttpOnly 与 SameSite 不能完全替代 CSRF 防护。正式浏览器联调前需评估登录、退出及其他状态变更请求的 CSRF 风险，限制跨站请求；引入已认证业务写操作前必须确定防护方案。跨 Origin 联调时配置明确的允许来源和凭证策略，不使用凭证加通配来源。公开部署前补齐暴力尝试限制等必要安全措施。
+
+### 5.2 v0.2.0：JWT 升级（计划）
+
+JWT 不属于 v0.1.0；不引入 JWT、Redis、Spring Security 认证框架、Refresh Token 或 Redis 黑名单。v0.2.0 计划学习 JWT 后迁移到 `Authorization: Bearer <JWT>`，初步 HS256、7200 秒、外部环境变量密钥，届时确定完整验证、撤销与退出契约及 API 兼容性；是否引入 Spring Security 另行评估。不得将未来方案作为当前可用能力。
 
 ## 6. 分页、过滤、排序（后续列表接口启用）
 
@@ -168,9 +176,9 @@ v0.1.0 JWT 有效期 2 小时（7200 秒），不引入 Refresh Token、Redis �
 
 ## 7. 幂等性、并发与审计（未来金融版本启用）
 
-资金转入/转出、委托提交等非幂等操作在相应版本定义 `Idempotency-Key` 请求头。客户端对同一业务意图使用同一键（可用 UUID），不同业务意图使用不同键；服务端以已认证主体、操作类型和键作为唯一作用域，保存请求指纹与业务结果。相同键和内容返回原业务结果，不重复扣款；相同键不同内容返回 409；处理中请求按接口约定返回处理中/冲突状态，不重复执行。记录、业务变化与流水应保证事务一致，需结合数据库约束、原子更新、必要锁及状态机，避免并发竞态。键保留期限、重试及恢复策略在相应版本确定。幂等不是 JWT 认证、防双击或缓存的替代。
+资金转入/转出、委托提交等非幂等操作在相应版本定义 `Idempotency-Key` 请求头。客户端对同一业务意图使用同一键（可用 UUID），不同业务意图使用不同键；服务端以已认证主体、操作类型和键作为唯一作用域，保存请求指纹与业务结果。相同键和内容返回原业务结果，不重复扣款；相同键不同内容返回 409；处理中请求按接口约定返回处理中/冲突状态，不重复执行。记录、业务变化与流水应保证事务一致，需结合数据库约束、原子更新、必要锁及状态机，避免并发竞态。键保留期限、重试及恢复策略在相应版本确定。幂等不是身份认证、防双击或缓存的替代。
 
-交易及资金记录不可无痕删除或修改。日志可记录 requestId、操作人、业务编号、操作时间、结果，但不可记录密码、完整 Token 或密钥；不要求现在增加追踪字段到 Result，可在后续通过响应头及日志关联。
+交易及资金记录不可无痕删除或修改。日志可记录 requestId、操作人、业务编号、操作时间、结果，但不可记录密码、JSESSIONID、完整 Token 或密钥；不要求现在增加追踪字段到 Result，可在后续通过响应头及日志关联。
 
 ## 8. v0.1.0 应用范围
 
@@ -180,19 +188,20 @@ v0.1.0 JWT 有效期 2 小时（7200 秒），不引入 Refresh Token、Redis �
 |---|---|---|---|
 | POST | `/api/v1/users` | 否 | 创建平台用户（注册），201 |
 | POST | `/api/v1/auth/login` | 否 | 登录，200 |
-| GET | `/api/v1/users/me` | Bearer JWT | 查询当前用户，200 |
+| GET | `/api/v1/users/me` | JSESSIONID Cookie | 查询当前用户，200 |
+| POST | `/api/v1/auth/logout` | 可选 Session | 退出，200（幂等） |
 
-注册不创建证券账户，不发放模拟资金；默认角色和状态由后端设置；用户资料响应只包含允许展示的字段。不提供用户管理 CRUD、服务端登出、分页、资金交易等尚未开放的接口。
+注册不创建证券账户，不发放模拟资金；默认角色和状态由后端设置；用户资料响应只包含允许展示的字段。不提供用户管理 CRUD、分页、资金交易等尚未开放的接口。
 
 ## 9. 文档与验收规范
 
-每个接口文档包含：名称、版本、方法及路径、是否认证、请求头、路径/查询/请求体字段（类型、必填、约束、示例）、成功 HTTP 与 JSON、失败 HTTP 与业务码、业务规则和测试用例。后续在 Apifox 使用统一 baseUrl、Bearer Token 环境变量和 Result 响应模型，不将真实密钥提交 Git。建议测试正常、非法参数、重复注册、错误凭据、Token 缺失/过期、账户停用、越权及服务异常；同时检查 HTTP 状态和 JSON 字段。
+每个接口文档包含：名称、版本、方法及路径、是否认证、请求头、路径/查询/请求体字段（类型、必填、约束、示例）、成功 HTTP 与 JSON、失败 HTTP 与业务码、业务规则和测试用例。Apifox 使用统一 baseUrl、Cookie 管理与 Result 响应模型；关闭旧 Bearer 鉴权和 accessToken 脚本。检查登录 Set-Cookie、后续请求 Cookie、登出清除及旧会话重放失败；区分缺失和无效 Cookie，检查 HTTP、业务码和响应模型。不得保存真实会话标识到共享变量或 Git。
 
 新增接口在对应版本的接口文档详细定义，不提前编写未来版本全部接口。实际实现与文档不一致时，先确认业务契约，再同步更新二者。
 
 ## 10. 参考资料
 
 - RFC 9110: HTTP Semantics — https://www.rfc-editor.org/rfc/rfc9110.html
-- RFC 6750: Bearer Token Usage — https://www.rfc-editor.org/rfc/rfc6750.html （参考请求头与认证错误语义，不表示 TradeSim 已实现 OAuth 2.0）
+- RFC 6750: Bearer Token Usage — https://www.rfc-editor.org/rfc/rfc6750.html （仅供 v0.2.0 Bearer 方案参考，不表示已实现 OAuth 2.0）
 - OWASP REST Security Cheat Sheet — https://cheatsheetseries.owasp.org/cheatsheets/REST_Security_Cheat_Sheet.html
 - 项目总体设计指导书、`docs/product/01-system-architecture.md` 与 `docs/product/03-user-prototype-v0.1.0.html`。
