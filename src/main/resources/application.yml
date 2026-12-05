@@ -21,3 +21,36 @@ mybatis:
     # 禁用 MyBatis SQL 日志输出，
     # 避免用户密码哈希等敏感数据库参数被记录。
     log-impl: org.apache.ibatis.logging.nologging.NoLoggingImpl
+
+# Servlet Session 会话管理配置
+server:
+  servlet:
+    session:
+
+      # 会话空闲超时时间：30 分钟
+      timeout: 30m
+
+      # 不将内存 Session 持久化到磁盘
+      persistent: false
+
+      # 仅允许通过 Cookie 跟踪会话
+      # 禁止通过 URL 传递 Session ID
+      tracking-modes: cookie
+
+      cookie:
+
+        # 会话 Cookie 名称
+        name: JSESSIONID
+
+        # 禁止客户端 JavaScript 直接读取 Cookie
+        http-only: true
+
+        # 限制部分跨站请求携带 Cookie
+        same-site: lax
+
+        # Cookie 在当前站点根路径下生效
+        path: /
+
+        # 本地 HTTP 默认为 false
+        # 正式 HTTPS 环境必须通过环境变量启用
+        secure: ${SESSION_COOKIE_SECURE:false}

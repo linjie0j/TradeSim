@@ -19,6 +19,7 @@ import java.nio.charset.StandardCharsets;
 import java.sql.SQLException;
 import java.util.Locale;
 import java.util.regex.Pattern;
+import com.tradesim.user.dto.LoginRequest;
 
 /**
  * 用户业务服务实现类。
@@ -465,5 +466,142 @@ public class UserServiceImpl implements UserService {
         // 无法确认属于用户名唯一约束冲突时，
         // 不进行业务异常转换。
         return false;
+    }
+
+    /**
+     * 验证用户登录凭据。
+     *
+     * 业务流程：
+     * 1. 校验请求参数。
+     * 2. 规范化用户名。
+     * 3. 查询数据库中的用户记录。
+     * 4. 使用 BCrypt 验证密码。
+     * 5. 检查账户状态。
+     * 6. 返回认证成功的用户 ID。
+     *
+     * 本方法只负责业务层身份验证，
+     * Session 由 Controller 在验证成功后创建。
+     *
+     * @param request 用户登录请求
+     * @return 认证成功的用户 ID
+     */
+    @Override
+    public Long login(LoginRequest request) {
+
+        // 1. 检查登录请求是否为空。
+        if (request == null) {
+            throw new BusinessException(
+                    ErrorCode.VALIDATION_FAILED
+            );
+        }
+
+        // 2. 复用注册业务已有的用户名规范化方法。
+        String username = normalizeUsername(
+                request.getUsername()
+        );
+
+        // 3. 校验登录密码的基本安全规则。
+        // 不对密码进行 trim 或大小写转换。
+        String password = request.getPassword();
+
+        validateLoginPassword(password);
+
+        // 4. 根据规范化后的用户名查询用户。
+        SysUser user = userMapper.findByUsername(username);
+
+        // 用户不存在与密码错误使用同一个业务错误码，
+        // 避免通过响应内容暴露用户名是否存在。
+        if (user == null) {
+            throw new BusinessException(
+                    ErrorCode.INVALID_CREDENTIALS
+            );
+        }
+
+        // 5. 使用 BCrypt 验证原始密码与数据库哈希。
+        if (!passwordEncoder.matches(
+                password,
+                user.getPasswordHash()
+        )) {
+
+            throw new BusinessException(
+                    ErrorCode.INVALID_CREDENTIALS
+            );
+        }
+
+        // 6. 只有密码正确后，才检查账户是否被停用。
+        if ("DISABLED".equals(user.getStatus())) {
+
+            throw new BusinessException(
+                    ErrorCode.USER_DISABLED
+            );
+        }
+
+        // 防御性检查：只允许状态明确为 ACTIVE 的用户登录。
+        // 未知状态属于内部数据异常，不能授予登录权限。
+        if (!DEFAULT_STATUS.equals(user.getStatus())) {
+
+            throw new BusinessException(
+                    ErrorCode.INTERNAL_SERVER_ERROR
+            );
+        }
+
+        // 确认用户 ID 合法。
+        if (user.getId() == null || user.getId() <= 0) {
+
+            throw new BusinessException(
+                    ErrorCode.INTERNAL_SERVER_ERROR
+            );
+        }
+
+        // 7. 仅返回认证成功的用户 ID。
+        return user.getId();
+    }
+
+    /**
+     * 校验登录密码的基本安全规则。
+     *
+     * 与注册密码校验不同，登录不检查密码强度。
+     * 仅检查非空、合法 Unicode、NUL 和 BCrypt 字节限制。
+     *
+     * @param password 原始登录密码
+     */
+    private void validateLoginPassword(String password) {
+
+        if (password == null || password.isEmpty()) {
+
+            throw new BusinessException(
+                    ErrorCode.VALIDATION_FAILED
+            );
+        }
+
+        // 禁止 NUL 字符。
+        if (password.indexOf('\0') >= 0) {
+
+            throw new BusinessException(
+                    ErrorCode.VALIDATION_FAILED
+            );
+        }
+
+        // 防止非法 Unicode 字符串在 UTF-8 编码时被替换。
+        if (!StandardCharsets.UTF_8
+                .newEncoder()
+                .canEncode(password)) {
+
+            throw new BusinessException(
+                    ErrorCode.VALIDATION_FAILED
+            );
+        }
+
+        // 复用注册业务已有的 BCrypt 字节数限制。
+        int byteLength = password
+                .getBytes(StandardCharsets.UTF_8)
+                .length;
+
+        if (byteLength > PASSWORD_MAX_BYTES) {
+
+            throw new BusinessException(
+                    ErrorCode.VALIDATION_FAILED
+            );
+        }
     }
 }

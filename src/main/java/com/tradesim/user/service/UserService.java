@@ -1,7 +1,7 @@
 package com.tradesim.user.service;
 
 import com.tradesim.user.dto.RegisterRequest;
-
+import com.tradesim.user.dto.LoginRequest;
 /**
  * 用户业务服务接口。
  *
@@ -57,4 +57,18 @@ public interface UserService {
      * @param request 用户注册请求 DTO，包含用户名和原始密码
      */
     void register(RegisterRequest request);
+
+    /**
+     * 验证用户登录凭据。
+     *
+     * 登录成功时返回用户 ID。
+     * 登录失败时抛出对应的业务异常。
+     *
+     * 本方法不负责创建 Session，不操作 HTTP 请求，
+     * 不返回密码哈希及完整用户实体。
+     *
+     * @param request 用户登录请求
+     * @return 登录成功的用户 ID
+     */
+    Long login(LoginRequest request);
 }

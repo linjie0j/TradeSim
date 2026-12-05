@@ -1,21 +1,20 @@
 package com.tradesim.user.dto;
 
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotEmpty;
 import lombok.Getter;
-import lombok.Setter;
 import lombok.NoArgsConstructor;
+import lombok.Setter;
 
 /**
  * 用户登录请求 DTO。
  *
- * 用于接收客户端调用 POST /api/v1/auth/login 接口时
- * 提交的 JSON 请求数据。
+ * 对应接口：POST /api/v1/auth/login
  *
- * 该类只负责承载登录请求参数，不负责查询数据库、
- * 校验密码、检查账户状态或生成 JWT。
- * 上述业务逻辑由 Service 层及认证组件负责。
+ * 仅负责接收登录参数及基础非空校验。
+ * 用户名规范化、密码安全校验和身份验证由 Service 层负责。
  *
- * 由于该类包含用户原始密码，因此不使用 Lombok 的
- * @Data 和 @ToString 注解，降低敏感信息泄露的风险。
+ * 不使用 @Data 或 @ToString，避免原始密码被意外输出。
  */
 @Getter
 @Setter
@@ -23,31 +22,17 @@ import lombok.NoArgsConstructor;
 public class LoginRequest {
 
     /**
-     * 用户名。
-     *
-     * 登录时需要对用户名进行规范化处理：
-     * 1. 去除首尾空白字符。
-     * 2. 统一转换为小写。
-     * 3. 按照接口契约检查用户名是否合法。
-     *
-     * 规范化后的用户名用于查询 sys_user 表，
-     * 确保登录与注册采用一致的用户名处理规则。
+     * 用户名不能为空或纯空白。
      */
+    @NotBlank
     private String username;
 
     /**
      * 用户输入的原始密码。
      *
-     * 登录时不直接使用原始密码查询数据库，
-     * 而是先根据用户名查询对应的用户记录，
-     * 再通过 BCrypt 的 matches 方法，
-     * 将原始密码与数据库中的密码哈希进行匹配。
-     *
-     * 注意事项：
-     * 1. 不允许将原始密码保存到数据库。
-     * 2. 不允许将原始密码输出到日志。
-     * 3. 不对密码执行去除空白或大小写转换。
-     * 4. 不将密码作为接口响应字段返回。
+     * 登录不重新执行注册密码强度规则。
+     * 不允许 null 或空字符串，但保留所有原始空格。
      */
+    @NotEmpty
     private String password;
 }
