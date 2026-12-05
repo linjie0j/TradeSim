@@ -3,7 +3,7 @@
   "info": {
     "title": "TradeSim v0.1.0 用户模块",
     "version": "0.1.0",
-    "description": "依据 ADR-001：U001 已验收，U002–U004 为 Servlet Session 待实现契约。公共规范 1.2：code=0、message=success。所有示例均为虚构。"
+    "description": "U001–U004 已实现并通过本地验收。Servlet HttpSession 空闲超时 30 分钟，仅通过 JSESSIONID Cookie 跟踪。公共规范 1.2：code=0、message=success。后续版本依据 ADR-002 继续复用 Session，JWT 按需评估。所有示例均为虚构。"
   },
   "servers": [
     {

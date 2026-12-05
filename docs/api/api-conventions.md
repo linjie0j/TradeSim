@@ -1,12 +1,12 @@
 # TradeSim RESTful API 接口设计规范
 
-- 文档版本：1.2（Session 修订）
-- 当前开发版本：v0.1.0
+- 文档版本：1.2（v0.1.0 发布同步）
+- 项目版本：v0.1.0
 - API 主版本：v1
-- 日期：2026-12-02
+- 更新日期：2026-12-05
 - 适用范围：TradeSim 后端 JSON API；未来模块按版本逐步落实。
 
-> 本文依据已确认的 [ADR-001](../decisions/ADR-001-session-authentication-v0.1.0.md) 修订。保留 `code/message/data`、成功码 0、成功提示 `success` 及现有非零错误码。U001 已实现并验收，U002–U004 为待实现契约。详细用户接口以 `v0.1.0-user-api.md` 为准。
+> [ADR-001](../decisions/ADR-001-session-authentication-v0.1.0.md) 确定 v0.1.0 的 Session 认证。[ADR-002](../decisions/ADR-002-business-first-development.md) 更新后续版本路线。U001–U004 已实现并通过本地验收，详细接口见 [v0.1.0 用户模块](v0.1.0-user-api.md)。
 
 ## 1. 基础约定
 
@@ -66,7 +66,7 @@ HTTP 状态表达协议层面的处理结果，`Result.code` 表达应用层结�
 | 500 Internal Server Error | 未预期服务器异常 |
 | 503 Service Unavailable | 服务暂不可用；适用时返回 Retry-After |
 
-v0.1.0 的 401 使用应用自定义 `WWW-Authenticate: Session realm="TradeSim"`（非标准注册认证方案，仅用于提示客户端调用登录接口）；不发送 Bearer challenge。401 表示登录凭据错误或没有有效身份，403 表示已确认身份但账户停用或权限不足。登录错误不泄露用户名是否存在。未来 v0.2.0 才评估 `WWW-Authenticate: Bearer`。网关、反向代理等基础设施产生的错误可能不具备 Result 格式，客户端需容错。
+v0.1.0 的 401 使用应用自定义 `WWW-Authenticate: Session realm="TradeSim"`（非标准注册认证方案，仅用于提示客户端调用登录接口）；不发送 Bearer challenge。401 表示登录凭据错误或没有有效身份，403 表示已确认身份但账户停用或权限不足。登录凭据错误的响应体统一。公开部署前仍需评估用户名枚举和认证耗时差异。网关、反向代理等基础设施产生的错误可能不具备 Result 格式，客户端需容错。
 
 ### 3.1 统一 JSON 响应（统一形态）
 
@@ -140,17 +140,17 @@ Cache-Control: no-store
 Cookie: JSESSIONID=<opaque-session-id>
 ```
 
-注册和登录可匿名访问；U003 需要有效会话；U004 接受有或无会话。使用 Spring Boot 默认 Servlet Session / HttpSession，服务器内存保存会话，只存必要用户 ID。登录正确且用户正常才创建或更新会话，并更新 Session ID（无既有会话时生成新 ID），防止会话固定攻击。受保护请求不得为未认证用户创建 Session，不接受 URL 中的会话 ID，不信任客户端传入的 userId、role、status；根据会话 ID 对应的服务端用户 ID 查询最新用户状态与权限。Session 空闲超时在实现阶段确定，不固定数值；重启导致已有会话失效。
+注册和登录可匿名访问；U003 需要有效会话；U004 接受有或无会话。使用 Spring Boot 默认 Servlet Session / HttpSession，服务器内存保存会话，只存必要用户 ID。登录正确且用户正常才创建或更新会话，并更新 Session ID（无既有会话时生成新 ID），防止会话固定攻击。受保护请求不得为未认证用户创建 Session，不接受 URL 中的会话 ID，不信任客户端传入的 userId、role、status；根据会话 ID 对应的服务端用户 ID 查询最新用户状态与权限。Session 空闲超时为 30 分钟，跟踪模式为 Cookie-only，应用重启后已有会话失效。
 
 登出销毁服务端 Session，并发送同名、同 Path、同 Domain 范围的删除 Cookie（`Max-Age=0`）。即使无有效会话也成功，不能新建会话；重复请求的目标状态一致。无法确认已完成销毁的异常不得伪装为成功。
 
-Cookie 约定：HttpOnly；SameSite=Lax 作为同站开发初始方案；Path=/（当前根 context）；正式 HTTPS 必须 Secure，开发环境 localhost HTTP 不强制 Secure；不设置 Domain（host-only）。登录、退出、当前用户所有应用响应均采用 `Cache-Control: no-store`；U001 已验收契约不变。不得在 URL、日志、公开仓库或 JSON 响应中泄露真实 JSESSIONID、密码、哈希。Session Cookie 不作为 JSON 数据字段。这里仅确定契约，不在本阶段实现响应头或配置。
+Cookie 约定：HttpOnly；SameSite=Lax 作为同站开发初始方案；Path=/（当前根 context）；正式 HTTPS 必须 Secure，开发环境 localhost HTTP 不强制 Secure；不设置 Domain（host-only）。登录、退出、当前用户所有应用响应均采用 `Cache-Control: no-store`；U001 已验收契约不变。不得在 URL、日志、公开仓库或 JSON 响应中泄露真实 JSESSIONID、密码、哈希。Session Cookie 通过 HTTP 响应头设置。
 
-Cookie 会自动携带，HttpOnly 与 SameSite 不能完全替代 CSRF 防护。正式浏览器联调前需评估登录、退出及其他状态变更请求的 CSRF 风险，限制跨站请求；引入已认证业务写操作前必须确定防护方案。跨 Origin 联调时配置明确的允许来源和凭证策略，不使用凭证加通配来源。公开部署前补齐暴力尝试限制等必要安全措施。
+Cookie 会自动携带，HttpOnly 与 SameSite 不能完全替代 CSRF 防护。正式浏览器联调前需评估登录、退出及其他状态变更请求的 CSRF 风险，限制跨站请求；引入依赖 Session 的开户、资金与交易写操作前，必须落实相应 CSRF 防护。跨 Origin 联调时配置明确的允许来源和凭证策略，不使用凭证加通配来源。公开部署前补齐暴力尝试限制等必要安全措施。
 
-### 5.2 v0.2.0：JWT 升级（计划）
+### 5.2 后续版本的认证路线
 
-JWT 不属于 v0.1.0；不引入 JWT、Redis、Spring Security 认证框架、Refresh Token 或 Redis 黑名单。v0.2.0 计划学习 JWT 后迁移到 `Authorization: Bearer <JWT>`，初步 HS256、7200 秒、外部环境变量密钥，届时确定完整验证、撤销与退出契约及 API 兼容性；是否引入 Spring Security 另行评估。不得将未来方案作为当前可用能力。
+依据 ADR-002，v0.2.0 优先完成前端基础建设与联调，继续复用 Cookie Session。JWT、Refresh Token、Redis 与复杂 RBAC 按需求评估。未来引入新的认证机制时，另行确定凭证、退出、撤销与 API 兼容性。
 
 ## 6. 分页、过滤、排序（后续列表接口启用）
 
@@ -202,6 +202,6 @@ JWT 不属于 v0.1.0；不引入 JWT、Redis、Spring Security 认证框架、Re
 ## 10. 参考资料
 
 - RFC 9110: HTTP Semantics — https://www.rfc-editor.org/rfc/rfc9110.html
-- RFC 6750: Bearer Token Usage — https://www.rfc-editor.org/rfc/rfc6750.html （仅供 v0.2.0 Bearer 方案参考，不表示已实现 OAuth 2.0）
+- RFC 6750: Bearer Token Usage — https://www.rfc-editor.org/rfc/rfc6750.html （供未来评估 Bearer 认证时参考）
 - OWASP REST Security Cheat Sheet — https://cheatsheetseries.owasp.org/cheatsheets/REST_Security_Cheat_Sheet.html
 - 项目总体设计指导书、`docs/product/01-system-architecture.md` 与 `docs/product/03-user-prototype-v0.1.0.html`。

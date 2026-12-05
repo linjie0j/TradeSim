@@ -55,22 +55,22 @@ TradeSim 希望实现一个具有真实证券交易业务特征的模拟交易�
 
 | 技术 | 当前版本 / 选型 | 用途 |
 |---|---|---|
-| Java | 17 编译目标 | 后端开发语言 |
+| Java | 17 编译目标，本地验收使用 JDK 25.0.4.1 | 后端开发语言 |
 | Spring Boot | 4.0.10 | 后端应用框架 |
 | Spring MVC | Spring Boot WebMVC | RESTful API |
 | MyBatis | Spring Boot Starter 4.0.1 | 数据库访问 |
-| MySQL | 8.0.46 | 关系型数据库 |
+| MySQL | 开发目标 8.0.x，本地验收使用 26.10.0 | 关系型数据库，`trade_sim` |
 | Lombok | 项目依赖 | 简化 Java 样板代码 |
 | Jackson | Jackson 3 | JSON 序列化与反序列化 |
 | Spring Security Crypto | 项目依赖 | BCrypt 密码哈希（不引入 Spring Security 认证框架） |
-| Servlet HttpSession | v0.1.0 已确定，待实现 | 服务端会话认证；JSESSIONID Cookie |
-| Maven | Maven Wrapper | 项目构建与依赖管理 |
+| Servlet HttpSession | 服务端内存会话 | `JSESSIONID` Cookie 认证 |
+| Maven | Maven Wrapper 3.10.2 | 项目构建与依赖管理 |
 
 ### 2.2 测试技术
 
 | 技术 | 用途 |
 |---|---|
-| JUnit 5 | 单元测试与集成测试 |
+| JUnit Jupiter | 单元测试与集成测试 |
 | Mockito | 模拟依赖对象 |
 | Spring Boot Test | Spring 容器及应用集成测试 |
 | MockMvc | HTTP 接口及异常处理测试 |
@@ -89,9 +89,8 @@ TradeSim 希望实现一个具有真实证券交易业务特征的模拟交易�
 
 以下技术不属于当前已经完成的技术实现，将根据业务发展逐步引入：
 
-- JWT：v0.2.0 学习及身份认证升级。
-- Spring Security：是否引入在 v0.2.0 按实际需求另行评估。
-- Redis：缓存、行情数据及必要的并发控制。
+- JWT、Refresh Token、Spring Security 认证框架及复杂 RBAC 按实际认证与权限需求评估。
+- Redis 按行情缓存或多实例会话等实际需求评估。
 - Nginx：前后端部署及反向代理。
 - Docker：应用容器化部署。
 
@@ -165,7 +164,9 @@ MySQL
 
 ### 3.3 身份认证路线
 
-依据 [ADR-001](docs/decisions/ADR-001-session-authentication-v0.1.0.md)，v0.1.0 使用 Servlet HttpSession、JSESSIONID Cookie 与服务器内存会话，只保存用户 ID。登录成功更新 Session ID，当前用户接口检查最新用户状态，退出销毁 Session 并清理 Cookie。空闲超时在实现阶段确定；服务器重启后会话失效。登录、退出、当前用户响应采用 `Cache-Control: no-store`。本版本不引入 JWT、Redis、Spring Security 认证框架；JWT 升级安排在 v0.2.0。
+依据 [ADR-001](docs/decisions/ADR-001-session-authentication-v0.1.0.md)，v0.1.0 使用 Servlet HttpSession。服务端内存会话只保存用户 ID，空闲超时为 30 分钟，仅通过 `JSESSIONID` Cookie 跟踪。登录成功创建会话或轮换 Session ID，查询当前用户时检查最新账户状态。退出销毁会话并清理 Cookie，重复退出仍返回成功。应用重启后内存会话失效。认证相关响应使用 `Cache-Control: no-store`。
+
+[ADR-002](docs/decisions/ADR-002-business-first-development.md) 将 v0.2.0 用于前端基础建设与联调，继续复用 Session。JWT 的引入按后续实际需求评估。
 
 ---
 
@@ -196,6 +197,7 @@ TradeSim/
 │   │   │       ├── config/
 │   │   │       │   └── PasswordConfig.java
 │   │   │       ├── controller/
+│   │   │       │   ├── AuthController.java
 │   │   │       │   └── UserController.java
 │   │   │       ├── dto/
 │   │   │       │   ├── RegisterRequest.java
@@ -228,9 +230,11 @@ TradeSim/
 │   ├── api/
 │   ├── database/
 │   ├── decisions/
-│   │   └── ADR-001-session-authentication-v0.1.0.md
+│   │   ├── ADR-001-session-authentication-v0.1.0.md
+│   │   └── ADR-002-business-first-development.md
 │   └── product/
 │
+├── CHANGELOG.md
 ├── pom.xml
 ├── mvnw
 ├── mvnw.cmd
@@ -293,32 +297,26 @@ TradeSim/
 - [x] 用户注册集成测试
 - [x] Apifox 注册接口验收
 
-截至 2026-12-02，最近一次全量回归：68 项通过，0 failures、0 errors、0 skipped（认证升级前基线）。
+- [x] 登录、Session 轮换与失效、当前用户查询、幂等退出
+- [x] 账户状态检查与数据库故障异常处理
+- [x] 四条接口的 HTTP 集成测试与 Apifox 联调
 
-### 5.2 正在开发
+v0.1.0 用户模块本地综合验收共 84 项测试通过，失败、异常及跳过均为 0，Maven 打包成功，测试用户残留 0 条。验收基线为业务提交 `ef4551f`。版本变更见 [CHANGELOG](CHANGELOG.md)。
 
-- [ ] 用户登录接口
-- [ ] HttpSession 身份认证与 Session ID 更新
-- [ ] 当前用户信息查询
-- [ ] 用户退出登录与 Session/Cookie 清理
-- [ ] Session 失效与用户状态检查
-- [ ] 用户模块完整 HTTP 接口测试
-- [ ] v0.1.0 用户模块验收
-
-### 5.3 后续规划
+### 5.2 后续规划
 
 | 版本 | 主要目标 |
 |---|---|
 | v0.1.0 | 用户基础模块：注册、登录、Session、当前用户、退出 |
-| v0.2.0 | JWT 学习与身份认证升级 |
-| v0.3.0 | 模拟证券账户模块 |
-| v0.4.0 | 资金管理、事务与并发 |
-| v0.5.0 | 证券基础信息与行情 |
-| v0.6.0 | Redis 行情缓存 |
-| v0.7.0 | 证券委托、撤单 |
-| v0.8.0 | 模拟成交、持仓与交易闭环 |
-| v0.9.0 | 清算对账、投资分析与风控 |
-| v1.0.0 | 完整项目测试、部署及发布 |
+| v0.2.0 | 前端基础建设与前后端联调 |
+| v0.3.0 | 模拟证券账户 |
+| v0.4.0 | 资金管理、事务、并发与幂等 |
+| v0.5.0 | 证券信息与行情 |
+| v0.6.0 | 交易委托、撤单及冻结 |
+| v0.7.0 | 模拟成交与持仓 |
+| v0.8.0 | 资产统计与投资分析 |
+| v0.9.0 | 清算对账与风控 |
+| v1.0.0 | 完整系统测试、优化及部署发布 |
 
 独立撮合引擎继续保留为项目长期目标，具体版本归属在相关业务设计阶段确定。
 
@@ -334,7 +332,7 @@ TradeSim/
 |---|---|
 | JDK | 17 或兼容的更高版本 |
 | Maven | 优先使用项目自带 Maven Wrapper |
-| MySQL | 8.0.x |
+| MySQL | 开发目标 8.0.x，本地验收使用 26.10.0 |
 | IntelliJ IDEA | 支持 Spring Boot 开发的版本 |
 | Git | 已安装并配置 |
 
@@ -404,20 +402,22 @@ macOS / Linux：
 ./mvnw test
 ```
 
-注意：用户注册集成测试会连接实际 MySQL 数据库，需要提前完成数据库初始化及连接配置。测试会使用独立测试用户名，并清理自身创建的数据。
+注册与登录集成测试依赖本地 MySQL。先初始化数据库并设置 `DB_PASSWORD`。测试使用独立测试用户名，并清理自身创建的数据。
+
+发布前执行 `./mvnw clean verify`，Windows PowerShell 使用 `.\mvnw.cmd clean verify`。项目版本为 `0.1.0` 时，构建产物位于 `target/tradesim-0.1.0.jar`。
 
 ---
 
 ## 七、API 接口
 
-当前用户模块已实现并验收注册接口；其余三个接口为 v0.1.0 待实现契约。登录成功将通过 Set-Cookie 返回 JSESSIONID，不在 JSON 中返回 Token。
+v0.1.0 的四条用户接口均已实现并通过本地验收。登录通过 `Set-Cookie` 设置 `JSESSIONID`，响应 JSON 的 `data` 为 `null`。
 
 | 方法 | 接口 | 功能 | 当前状态 |
 |---|---|---|---|
-| POST | `/api/v1/users` | 用户注册 | 已实现 |
-| POST | `/api/v1/auth/login` | 用户登录 | 待实现 |
-| GET | `/api/v1/users/me` | 获取当前用户（Session Cookie） | 待实现 |
-| POST | `/api/v1/auth/logout` | 用户退出登录 | 待实现 |
+| POST | `/api/v1/users` | 用户注册 | 已验收 |
+| POST | `/api/v1/auth/login` | 用户登录 | 已验收 |
+| GET | `/api/v1/users/me` | 获取当前用户（Session Cookie） | 已验收 |
+| POST | `/api/v1/auth/logout` | 用户退出登录 | 已验收 |
 
 ### 用户注册
 
@@ -465,7 +465,7 @@ HTTP 409 Conflict
 
 `docs/api/`
 
-注意：接口文档包含未来接口的设计契约，不能将尚未实现的接口视为当前可用功能。
+当前接口以[用户模块接口文档](docs/api/v0.1.0-user-api.md)及同目录的 OpenAPI 文件为准。
 
 ---
 
@@ -590,7 +590,16 @@ TradeSim 不仅是一个用户管理系统，最终目标是实现一个具有�
 
 ---
 
-## 十一、项目声明
+## 十一、公开部署前的安全待办
+
+v0.1.0 的验收覆盖本地开发环境。公开部署前还需验证以下措施。
+
+- 为登录、退出及其他相关写操作落实 CSRF 防护。开户、资金、交易等依赖 Session 的写操作应在引入前完成对应防护。
+- 跨 Origin 联调时，明确允许的来源和凭证策略。公开访问使用 HTTPS，并启用 `SESSION_COOKIE_SECURE=true`，验证反向代理下的 Cookie 行为。
+- 增加登录频率限制，评估用户名枚举与认证耗时差异。
+- 为应用配置最小权限数据库账号，明确会话生命周期、应用重启后的重新登录以及多实例部署时的会话管理。
+
+## 十二、项目声明
 
 TradeSim 是个人学习与工程实践项目，主要用于探索 Java 后端开发及证券交易业务系统设计。
 
@@ -604,4 +613,4 @@ TradeSim 是个人学习与工程实践项目，主要用于探索 Java 后端�
 
 **Author:** HeHe
 
-**Current Version:** v0.1.0（开发中）
+**Current Version:** v0.1.0

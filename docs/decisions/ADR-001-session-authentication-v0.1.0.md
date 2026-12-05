@@ -1,3 +1,7 @@
+> 后续决策：[ADR-002](ADR-002-business-first-development.md) 调整了 JWT 的引入时机及后续版本路线。
+> 本文关于 v0.1.0 Session 认证的决策仍然有效，
+> 但 JWT 不再固定安排于 v0.2.0。
+
 # ADR-001：v0.1.0 采用 Session 身份认证，JWT 延后至 v0.2.0
 
 - **决策编号：** ADR-001
