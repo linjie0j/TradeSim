@@ -7,10 +7,12 @@ import jakarta.validation.ConstraintViolationException;
 
 import lombok.extern.slf4j.Slf4j;
 
+import org.springframework.core.NestedRuntimeException;
 import org.springframework.dao.DataAccessException;
 import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.dao.TransientDataAccessException;
 
+import org.springframework.http.CacheControl;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
@@ -30,9 +32,12 @@ import org.springframework.web.method.annotation.MethodArgumentTypeMismatchExcep
 import org.springframework.web.servlet.NoHandlerFoundException;
 import org.springframework.web.servlet.resource.NoResourceFoundException;
 
-import org.springframework.http.CacheControl;
+import org.springframework.transaction.CannotCreateTransactionException;
 
 import tools.jackson.databind.exc.UnrecognizedPropertyException;
+
+import java.sql.SQLNonTransientConnectionException;
+import java.sql.SQLTransientConnectionException;
 
 /**
  * TradeSim 全局异常处理器。
@@ -163,34 +168,22 @@ public class GlobalExceptionHandler {
     }
 
     /**
-     * 处理数据库资源暂时不可用或临时性访问故障。
-     *
-     * 例如数据库连接资源不可用。
+     * 将已识别的数据库资源故障映射为 503，其余数据库异常返回 500。
      */
-    @ExceptionHandler({
-            DataAccessResourceFailureException.class,
-            TransientDataAccessException.class
-    })
-    public ResponseEntity<Result<Void>> handleDatabaseUnavailable(
-            DataAccessException exception) {
+    @ExceptionHandler({DataAccessException.class, CannotCreateTransactionException.class})
+    public ResponseEntity<Result<Void>> handleDatabaseException(NestedRuntimeException exception) {
+        // MyBatis 查询和事务开启都可能包装连接故障，按异常链判断。
+        boolean unavailable = exception.contains(DataAccessResourceFailureException.class)
+                || exception.contains(TransientDataAccessException.class)
+                || exception.contains(SQLTransientConnectionException.class)
+                || exception.contains(SQLNonTransientConnectionException.class);
+        ErrorCode errorCode = unavailable ? ErrorCode.SERVICE_UNAVAILABLE : ErrorCode.INTERNAL_SERVER_ERROR;
 
-        log.error("数据库资源暂时不可用", exception);
-
-        return buildResponse(ErrorCode.SERVICE_UNAVAILABLE);
-    }
-
-    /**
-     * 处理其他未预期数据库异常。
-     *
-     * 不向客户端暴露 SQL、数据库错误详情等内部信息。
-     */
-    @ExceptionHandler(DataAccessException.class)
-    public ResponseEntity<Result<Void>> handleDatabaseException(
-            DataAccessException exception) {
-
-        log.error("数据库访问发生未预期异常", exception);
-
-        return buildResponse(ErrorCode.INTERNAL_SERVER_ERROR);
+        // JDBC 异常原文可能包含 SQL、参数或连接信息，只记录诊断类型。
+        log.error("数据库操作失败，业务码={}，异常类型={}，根因类型={}",
+                errorCode.getCode(), exception.getClass().getSimpleName(),
+                exception.getMostSpecificCause().getClass().getSimpleName());
+        return buildResponse(errorCode);
     }
 
     /**

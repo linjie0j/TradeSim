@@ -20,6 +20,8 @@ import java.sql.SQLException;
 import java.util.Locale;
 import java.util.regex.Pattern;
 import com.tradesim.user.dto.LoginRequest;
+import com.tradesim.user.vo.UserInfoVO;
+import java.time.ZoneOffset;
 
 /**
  * 用户业务服务实现类。
@@ -59,6 +61,15 @@ public class UserServiceImpl implements UserService {
      * 当前实现为工作因子为 12 的 BCryptPasswordEncoder。
      */
     private final PasswordEncoder passwordEncoder;
+
+    /**
+     * 数据库 DATETIME 字段统一使用 UTC+08:00。
+     *
+     * 将 LocalDateTime 转换为对外响应所需的
+     * OffsetDateTime 时使用此偏移量。
+     */
+    private static final ZoneOffset DATABASE_TIME_OFFSET =
+            ZoneOffset.ofHours(8);
 
     /**
      * 用户名合法性校验规则。
@@ -603,5 +614,63 @@ public class UserServiceImpl implements UserService {
                     ErrorCode.VALIDATION_FAILED
             );
         }
+    }
+
+    /**
+     * 查询当前已认证用户的信息。
+     *
+     * 每次查询都从数据库读取最新用户状态，
+     * 防止已经停用的用户继续访问受保护接口。
+     *
+     * 本方法不直接操作 HttpSession，
+     * 会话失效由 Controller 层负责。
+     *
+     * @param userId 服务端认证获得的用户 ID
+     * @return 当前用户信息 VO
+     */
+    @Override
+    public UserInfoVO getCurrentUser(Long userId) {
+
+        // 1. 防御性检查，拒绝非法认证用户 ID。
+        if (userId == null || userId <= 0) {
+            throw new BusinessException(
+                    ErrorCode.TOKEN_INVALID
+            );
+        }
+
+        // 2. 根据用户 ID 查询数据库中的最新用户信息。
+        SysUser user = userMapper.findById(userId);
+
+        // 3. 用户已经不存在，当前认证凭证不再有效。
+        if (user == null) {
+            throw new BusinessException(
+                    ErrorCode.TOKEN_INVALID
+            );
+        }
+
+        // 4. 检查用户当前账户状态。
+        if ("DISABLED".equals(user.getStatus())) {
+            throw new BusinessException(
+                    ErrorCode.USER_DISABLED
+            );
+        }
+
+        // 未知状态属于内部数据异常，不允许继续访问。
+        if (!DEFAULT_STATUS.equals(user.getStatus())) {
+            throw new BusinessException(
+                    ErrorCode.INTERNAL_SERVER_ERROR
+            );
+        }
+
+        // 5. 将数据库实体转换为 API 响应 VO。
+        // ID 转换为字符串，创建时间附加数据库统一时区。
+        // 不返回密码哈希、更新时间等内部字段。
+        return new UserInfoVO(
+                user.getId().toString(),
+                user.getUsername(),
+                user.getRole(),
+                user.getStatus(),
+                user.getCreateTime().atOffset(DATABASE_TIME_OFFSET)
+        );
     }
 }

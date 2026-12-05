@@ -2,6 +2,7 @@ package com.tradesim.user.service;
 
 import com.tradesim.user.dto.RegisterRequest;
 import com.tradesim.user.dto.LoginRequest;
+import com.tradesim.user.vo.UserInfoVO;
 /**
  * 用户业务服务接口。
  *
@@ -71,4 +72,18 @@ public interface UserService {
      * @return 登录成功的用户 ID
      */
     Long login(LoginRequest request);
+
+
+    /**
+     * 根据已经认证的用户 ID 查询当前用户信息。
+     *
+     * 查询数据库中的最新用户信息和账户状态，
+     * 不依赖 Session 中缓存的角色或状态。
+     *
+     * 用户不存在或已经停用时抛出对应业务异常。
+     *
+     * @param userId 服务端认证得到的用户 ID
+     * @return 当前用户信息 VO
+     */
+    UserInfoVO getCurrentUser(Long userId);
 }

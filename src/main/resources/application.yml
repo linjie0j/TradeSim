@@ -4,6 +4,8 @@ spring:
   jackson:
     deserialization:
       fail-on-unknown-properties: true
+    # JSON 时间序列化使用统一时区
+    time-zone: "GMT+08:00"
 
     # data 为 null 时也保留 JSON 字段
     default-property-inclusion: always
@@ -13,6 +15,9 @@ spring:
     url: jdbc:mysql://localhost:3306/trade_sim
     username: root
     password: ${DB_PASSWORD}
+    hikari:
+      # 每个新建数据库连接统一使用 UTC+08:00
+      connection-init-sql: "SET SESSION time_zone = '+08:00'"
 
 mybatis:
   configuration:

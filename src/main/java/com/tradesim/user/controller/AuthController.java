@@ -18,6 +18,10 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
+import jakarta.servlet.SessionCookieConfig;
+
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.ResponseCookie;
 
 /**
  * 用户身份认证控制层。
@@ -88,6 +92,72 @@ public class AuthController {
         // Servlet 容器会负责发送对应的 JSESSIONID Cookie。
         return ResponseEntity
                 .ok()
+                .cacheControl(CacheControl.noStore())
+                .body(Result.success());
+    }
+
+    /**
+     * 用户退出登录。
+     *
+     * POST /api/v1/auth/logout
+     *
+     * 采用幂等成功语义：
+     * 正常退出、未登录、会话过期及重复退出，
+     * 都返回成功响应。
+     *
+     * 退出过程中不得创建新的 Session，
+     * 不需要查询数据库中的用户信息。
+     *
+     * @param request 当前 HTTP 请求
+     * @return 退出成功响应
+     */
+    @PostMapping(
+            value = "/logout",
+            produces = MediaType.APPLICATION_JSON_VALUE
+    )
+    public ResponseEntity<Result<Void>> logout(
+            HttpServletRequest request) {
+
+        // 1. 获取当前已有 Session。
+        // 未登录时不能创建新的 Session。
+        HttpSession session = request.getSession(false);
+
+        // 2. 销毁服务端会话。
+        if (session != null) {
+
+            try {
+                session.invalidate();
+            } catch (IllegalStateException ignored) {
+
+                // Session 已经失效时，
+                // 退出登录的服务端目标状态已经达到。
+            }
+        }
+
+        // 3. 获取 Servlet 容器的 Session Cookie 配置。
+        // 保持退出 Cookie 与登录 Cookie 的作用域一致。
+        SessionCookieConfig cookieConfig = request
+                .getServletContext()
+                .getSessionCookieConfig();
+
+        // 4. 构建用于删除客户端会话 Cookie 的响应头。
+        ResponseCookie deleteCookie = ResponseCookie
+                .from("JSESSIONID", "")
+                .path("/")
+                .domain(cookieConfig.getDomain())
+                .httpOnly(true)
+                .secure(cookieConfig.isSecure() || request.isSecure())
+                .sameSite("Lax")
+                .maxAge(0)
+                .build();
+
+        // 5. 返回退出成功响应并通知客户端删除 Cookie。
+        return ResponseEntity
+                .ok()
+                .header(
+                        HttpHeaders.SET_COOKIE,
+                        deleteCookie.toString()
+                )
                 .cacheControl(CacheControl.noStore())
                 .body(Result.success());
     }
