@@ -1,8 +1,10 @@
 # TradeSim — 证券模拟交易系统
 
+<img src="frontend/public/logo.webp" alt="TradeSim 标志" width="96">
+
 **TradeSim** 是一个基于 Java Spring Boot 开发的证券模拟交易系统，旨在模拟证券交易平台的核心业务流程，包括用户管理、模拟账户、证券行情、买卖委托、成交撮合、资金管理、持仓管理及交易结算等。
 
-项目采用前后端分离架构，后端使用 Spring Boot 构建 RESTful API，MySQL 负责业务数据持久化，逐步实现一个具有完整业务闭环的证券模拟交易平台。
+项目在同一个 Git 仓库维护 Vue 3 前端和 Spring Boot 模块化单体后端。后端提供 RESTful API，MySQL 负责业务数据持久化。当前 v0.2.0 已完成前端基础建设与用户模块联调。
 
 本项目定位为个人 Java 后端工程实践项目，同时作为学习 Java 后端开发、数据库设计、事务管理、并发控制及业务系统架构的长期实践项目。
 
@@ -66,7 +68,18 @@ TradeSim 希望实现一个具有真实证券交易业务特征的模拟交易�
 | Servlet HttpSession | 服务端内存会话 | `JSESSIONID` Cookie 认证 |
 | Maven | Maven Wrapper 3.10.2 | 项目构建与依赖管理 |
 
-### 2.2 测试技术
+### 2.2 前端技术
+
+| 技术 | 本地验收版本 | 用途 |
+|---|---|---|
+| Node.js / npm | 22.14.0 / 10.9.2 | 前端运行环境与依赖管理 |
+| Vue | 3.5.47 | 页面和组件 |
+| Vite | 8.4.1 | 开发服务器、API 代理与构建 |
+| Vue Router | 4.6.5 | 路由与访问拦截 |
+| Axios | 1.22.0 | HTTP 请求与统一错误处理 |
+| Element Plus | 2.14.9 | 表单、弹窗和界面组件 |
+
+### 2.3 测试技术
 
 | 技术 | 用途 |
 |---|---|
@@ -75,7 +88,7 @@ TradeSim 希望实现一个具有真实证券交易业务特征的模拟交易�
 | Spring Boot Test | Spring 容器及应用集成测试 |
 | MockMvc | HTTP 接口及异常处理测试 |
 
-### 2.3 开发工具
+### 2.4 开发工具
 
 | 工具 | 用途 |
 |---|---|
@@ -85,7 +98,7 @@ TradeSim 希望实现一个具有真实证券交易业务特征的模拟交易�
 | Git | 版本管理 |
 | GitHub | 代码托管与项目展示 |
 
-### 2.4 后续计划引入的技术
+### 2.5 后续计划引入的技术
 
 以下技术不属于当前已经完成的技术实现，将根据业务发展逐步引入：
 
@@ -168,6 +181,8 @@ MySQL
 
 [ADR-002](docs/decisions/ADR-002-business-first-development.md) 将 v0.2.0 用于前端基础建设与联调，继续复用 Session。JWT 的引入按后续实际需求评估。
 
+本地开发时，浏览器访问 **http://localhost:5173**，前端通过 Axios 向同源的 `/api/v1` 发起请求，Vite 将 `/api` 转发到 **http://localhost:8080**。浏览器自动处理 HttpOnly 会话 Cookie。前端通过查询当前用户恢复内存中的身份状态，并在进入受保护路由或返回标签页时重新验证。
+
 ---
 
 ## 四、项目目录结构
@@ -176,6 +191,14 @@ MySQL
 
 ```text
 TradeSim/
+│
+├── frontend/                 # Vue 3 前端
+│   ├── public/               # Logo 与 Favicon
+│   ├── src/                  # 页面、布局、路由与接口
+│   ├── vite.config.js
+│   ├── package.json
+│   ├── package-lock.json
+│   └── README.md
 │
 ├── src/
 │   ├── main/
@@ -303,7 +326,16 @@ TradeSim/
 
 v0.1.0 用户模块本地综合验收共 84 项测试通过，失败、异常及跳过均为 0，Maven 打包成功，测试用户残留 0 条。验收基线为业务提交 `ef4551f`。版本变更见 [CHANGELOG](CHANGELOG.md)。
 
+#### 前端基础建设与联调（v0.2.0）
+
+- 已实现登录（`/login`）、注册（`/register`）、首页与工作台（`/home`）、只读个人中心（`/profile`）。
+- 已实现公共侧边栏和顶部导航、退出确认、正式 Logo 与 Favicon。
+- 已接入会话恢复、路由拦截、标签页返回时的身份验证，以及网络、业务错误和会话失效提示。
+- 模拟证券账户、行情、委托、持仓和资金管理等入口标记为未开放。
+
 ### 5.2 后续规划
+
+下一阶段为 **v0.3.0 模拟证券账户**。
 
 | 版本 | 主要目标 |
 |---|---|
@@ -332,6 +364,7 @@ v0.1.0 用户模块本地综合验收共 84 项测试通过，失败、异常及
 |---|---|
 | JDK | 17 或兼容的更高版本 |
 | Maven | 优先使用项目自带 Maven Wrapper |
+| Node.js / npm | 本地验收使用 22.14.0 / 10.9.2 |
 | MySQL | 开发目标 8.0.x，本地验收使用 26.10.0 |
 | IntelliJ IDEA | 支持 Spring Boot 开发的版本 |
 | Git | 已安装并配置 |
@@ -362,31 +395,24 @@ cd TradeSim
 src/main/resources/application.yml
 ```
 
-根据本地 MySQL 环境配置数据源连接信息。
+根据本地 MySQL 环境配置数据源连接信息，并在启动后端的终端中设置 `DB_PASSWORD` 环境变量。
 
 数据库用户名和密码应使用本地配置或环境变量管理，不要将真实密码提交到 GitHub。
 
-### 6.5 启动项目
+### 6.5 同时启动前后端
 
-Windows PowerShell：
-
-```powershell
-.\mvnw.cmd spring-boot:run
-```
-
-macOS / Linux：
+1. 启动本地 MySQL，初始化 `trade_sim` 数据库并配置 `DB_PASSWORD`。在仓库根目录启动后端。Windows PowerShell 使用 `.\mvnw.cmd spring-boot:run`，macOS 或 Linux 使用 `./mvnw spring-boot:run`。后端默认监听 http://localhost:8080。
+2. 保持后端运行，另开一个终端，从仓库根目录启动前端。
 
 ```bash
-./mvnw spring-boot:run
+cd frontend
+npm ci
+npm run dev
 ```
 
-默认服务地址：
+3. 在浏览器打开 http://localhost:5173。开发服务器会将 `/api` 请求转发到后端的 8080 端口。
 
-```text
-http://localhost:8080
-```
-
-实际端口以项目配置为准。
+在 `frontend/` 中执行 `npm run build`，静态产物输出到 `frontend/dist/`。更多说明见[前端 README](frontend/README.md)。
 
 ### 6.6 执行测试
 
@@ -404,13 +430,13 @@ macOS / Linux：
 
 注册与登录集成测试依赖本地 MySQL。先初始化数据库并设置 `DB_PASSWORD`。测试使用独立测试用户名，并清理自身创建的数据。
 
-发布前执行 `./mvnw clean verify`，Windows PowerShell 使用 `.\mvnw.cmd clean verify`。项目版本为 `0.1.0` 时，构建产物位于 `target/tradesim-0.1.0.jar`。
+发布前执行 `./mvnw clean verify`，Windows PowerShell 使用 `.\mvnw.cmd clean verify`。项目版本为 `0.2.0` 时，后端打包产物位于 `target/tradesim-0.2.0.jar`。
 
 ---
 
 ## 七、API 接口
 
-v0.1.0 的四条用户接口均已实现并通过本地验收。登录通过 `Set-Cookie` 设置 `JSESSIONID`，响应 JSON 的 `data` 为 `null`。
+v0.2.0 前端继续使用下列四条 `/api/v1` 用户接口。登录通过 `Set-Cookie` 设置 `JSESSIONID`，响应 JSON 的 `data` 为 `null`。
 
 | 方法 | 接口 | 功能 | 当前状态 |
 |---|---|---|---|
@@ -592,7 +618,7 @@ TradeSim 不仅是一个用户管理系统，最终目标是实现一个具有�
 
 ## 十一、公开部署前的安全待办
 
-v0.1.0 的验收覆盖本地开发环境。公开部署前还需验证以下措施。
+v0.2.0 的验收覆盖本地开发与联调。公开部署前需要落实并验证以下措施。
 
 - 为登录、退出及其他相关写操作落实 CSRF 防护。开户、资金、交易等依赖 Session 的写操作应在引入前完成对应防护。
 - 跨 Origin 联调时，明确允许的来源和凭证策略。公开访问使用 HTTPS，并启用 `SESSION_COOKIE_SECURE=true`，验证反向代理下的 Cookie 行为。
@@ -613,4 +639,4 @@ TradeSim 是个人学习与工程实践项目，主要用于探索 Java 后端�
 
 **Author:** HeHe
 
-**Current Version:** v0.1.0
+**Current Version:** v0.2.0

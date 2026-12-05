@@ -1,0 +1,106 @@
+:root {
+  font-family: Inter, "Microsoft YaHei", "PingFang SC",
+    Arial, sans-serif;
+
+  color: #182438;
+  background: #f3f6fa;
+
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+
+  --el-color-primary: #2457d6;
+  --el-border-radius-base: 8px;
+  --el-font-size-base: 14px;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  min-width: 320px;
+}
+
+button,
+input {
+  font: inherit;
+}
+
+a {
+  color: #2457d6;
+  text-decoration: none;
+}
+
+a:hover {
+  text-decoration: underline;
+}
+
+#app {
+  min-height: 100vh;
+}
+
+.surface {
+  background: white;
+  border: 1px solid #e3e9f1;
+  border-radius: 10px;
+  box-shadow: 0 2px 8px rgba(25, 44, 75, .025);
+}
+
+.page-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.page-heading h1 {
+  color: #18283f;
+  font-size: 27px;
+  font-weight: 650;
+  margin: 10px 0;
+}
+
+.page-heading p {
+  color: #8190a3;
+  font-size: 14px;
+  margin: 0;
+}
+
+.eyebrow {
+  color: #5579bf;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 2px;
+}
+
+.surface h2 {
+  color: #23344d;
+  font-size: 17px;
+  font-weight: 600;
+  margin: 0;
+}
+
+.muted {
+  color: #8190a3;
+  font-size: 14px;
+  line-height: 1.7;
+}
+
+.el-dialog {
+  max-width: calc(100vw - 32px);
+}
+
+@media (max-width: 600px) {
+  .page-heading h1 {
+    font-size: 23px;
+  }
+}
+/* TradeSim 正式 Logo */
+img.logo,
+img.brand-mark {
+  display: block;
+  object-fit: contain;
+  flex-shrink: 0;
+  background: #ffffff;
+}

@@ -1,0 +1,564 @@
+<script setup>
+import {
+  ref,
+  computed,
+  provide,
+  onMounted,
+  onUnmounted
+} from 'vue'
+
+import { useRoute, useRouter } from 'vue-router'
+import { ElMessage } from 'element-plus'
+
+import { logout } from '../api/auth'
+import { useAuth } from '../composables/useAuth'
+
+const router = useRouter()
+const route = useRoute()
+
+const {
+  currentUser,
+  sessionIssue,
+  refreshUser,
+  clearUser
+} = useAuth()
+
+const logoutVisible = ref(false)
+const loggingOut = ref(false)
+const logoutError = ref('')
+
+const checking = ref(false)
+const verifyError = ref('')
+
+const username = computed(
+  () => currentUser.value?.username || ''
+)
+
+const initial = computed(
+  () => username.value.charAt(0).toUpperCase()
+)
+
+const businessMenus = [
+  { name: '证券行情', mark: '行情' },
+  { name: '我的自选', mark: '自选' },
+  { name: '模拟交易', mark: '交易' },
+  { name: '交易委托', mark: '委托' },
+  { name: '证券持仓', mark: '持仓' },
+  { name: '模拟证券账户', mark: '账户' },
+  { name: '资金管理', mark: '资金' }
+]
+
+function openLogout() {
+  if (checking.value || loggingOut.value) return
+
+  logoutError.value = ''
+  logoutVisible.value = true
+}
+
+// 允许个人中心复用同一个退出确认弹窗
+provide('requestLogout', openLogout)
+
+async function confirmLogout() {
+  if (loggingOut.value) return
+
+  loggingOut.value = true
+  logoutError.value = ''
+
+  try {
+    // 必须先由后端销毁真实 Session
+    await logout()
+
+    clearUser()
+    logoutVisible.value = false
+
+    ElMessage.success('已退出登录')
+
+    await router.replace({
+      name: 'login',
+      query: { reason: 'logout' }
+    })
+  } catch (error) {
+    // 请求失败时不能假装退出成功
+    logoutError.value =
+      `${error.message}，暂时无法确认退出结果，请重试。`
+  } finally {
+    loggingOut.value = false
+  }
+}
+
+// 用户重新进入浏览器标签页时验证身份
+async function verifySession() {
+  if (checking.value
+      || loggingOut.value
+      || logoutVisible.value) return
+
+  checking.value = true
+
+  try {
+    const user = await refreshUser()
+
+    if (!user) {
+      const reason = sessionIssue.value || 'expired'
+
+      await router.replace({
+        name: 'login',
+        query: {
+          reason,
+          next: route.name === 'profile' ? 'profile' : 'home'
+        }
+      })
+
+      return
+    }
+
+    verifyError.value = ''
+  } catch (error) {
+    // 验证异常时暂时隐藏受保护内容
+    // 不把网络异常误判为用户退出
+    verifyError.value = error.message
+  } finally {
+    checking.value = false
+  }
+}
+
+function onVisibilityChange() {
+  if (document.visibilityState === 'visible') {
+    verifySession()
+  }
+}
+
+onMounted(() => {
+  document.addEventListener(
+    'visibilitychange',
+    onVisibilityChange
+  )
+})
+
+onUnmounted(() => {
+  document.removeEventListener(
+    'visibilitychange',
+    onVisibilityChange
+  )
+})
+</script>
+
+<template>
+  <div class="workspace">
+    <aside class="sidebar">
+      <div class="brand">
+        <img class="logo" src="/logo.webp" alt="" />
+
+        <div class="brand-text">
+          <strong>TradeSim</strong>
+          <small>SECURITIES SIMULATION</small>
+        </div>
+      </div>
+
+      <nav class="navigation">
+        <div class="nav-heading">工作台</div>
+
+        <RouterLink class="nav-item" to="/home">
+          <span class="nav-mark">首</span>
+          <span>首页概览</span>
+        </RouterLink>
+
+        <div class="nav-heading">证券业务</div>
+
+        <button
+          v-for="item in businessMenus"
+          :key="item.name"
+          class="nav-item disabled"
+          type="button"
+          disabled
+          title="该功能尚未开放"
+        >
+          <span class="nav-mark">
+            {{ item.mark.charAt(0) }}
+          </span>
+
+          <span>{{ item.name }}</span>
+          <small class="locked">未开放</small>
+        </button>
+
+        <div class="nav-heading">用户管理</div>
+
+        <RouterLink class="nav-item" to="/profile">
+          <span class="nav-mark">人</span>
+          <span>个人中心</span>
+        </RouterLink>
+      </nav>
+
+      <div class="sidebar-footer">
+        <div class="version-label">TradeSim v0.2.0</div>
+        <div>证券模拟交易平台</div>
+      </div>
+    </aside>
+
+    <section class="workspace-main">
+      <header class="topbar">
+        <div class="breadcrumb">
+          TradeSim
+          <span>/</span>
+          <strong>{{ route.meta.title }}</strong>
+        </div>
+
+        <div class="header-actions">
+          <RouterLink class="user-link" to="/profile">
+            <div class="avatar">{{ initial }}</div>
+            <span>{{ username }}</span>
+          </RouterLink>
+
+          <span class="header-divider"></span>
+
+          <el-button
+            text
+            :disabled="checking || loggingOut"
+            @click="openLogout"
+          >
+            退出登录
+          </el-button>
+        </div>
+      </header>
+
+      <main class="main-content">
+        <section v-if="verifyError" class="surface verify-panel">
+          <h2>暂时无法验证身份</h2>
+
+          <p class="muted">{{ verifyError }}</p>
+
+          <el-button
+            type="primary"
+            :loading="checking"
+            @click="verifySession"
+          >
+            重新验证
+          </el-button>
+        </section>
+
+        <RouterView v-else />
+      </main>
+
+      <footer class="workspace-footer">
+        TradeSim · 仅用于证券模拟交易及软件工程学习
+      </footer>
+    </section>
+
+    <el-dialog
+      v-model="logoutVisible"
+      title="确认退出登录"
+      width="420px"
+      :close-on-click-modal="!loggingOut"
+      :close-on-press-escape="!loggingOut"
+      :show-close="!loggingOut"
+    >
+      <p class="logout-description">
+        退出后需要重新登录才能访问系统。
+        当前服务端会话将被销毁。
+      </p>
+
+      <el-alert
+        v-if="logoutError"
+        :title="logoutError"
+        type="error"
+        :closable="false"
+        show-icon
+      />
+
+      <template #footer>
+        <el-button
+          :disabled="loggingOut"
+          @click="logoutVisible = false"
+        >
+          取消
+        </el-button>
+
+        <el-button
+          type="danger"
+          :loading="loggingOut"
+          @click="confirmLogout"
+        >
+          确认退出
+        </el-button>
+      </template>
+    </el-dialog>
+  </div>
+</template>
+
+<style scoped>
+.workspace {
+  min-height: 100vh;
+  display: grid;
+  grid-template-columns: 232px minmax(0, 1fr);
+  background: #f3f6fa;
+}
+
+.sidebar {
+  position: sticky;
+  top: 0;
+  height: 100vh;
+  display: flex;
+  flex-direction: column;
+  padding: 24px 14px;
+  background: #12213b;
+  color: #d8e2f2;
+}
+
+.brand {
+  display: flex;
+  gap: 11px;
+  align-items: center;
+  padding: 4px 10px 26px;
+}
+
+.logo {
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  border-radius: 10px;
+  background: #3973ed;
+  color: white;
+  font-size: 23px;
+  font-weight: 700;
+}
+
+.brand-text {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.brand-text strong {
+  color: white;
+  font-size: 21px;
+}
+
+.brand-text small {
+  color: #90a5c4;
+  font-size: 8px;
+  letter-spacing: .9px;
+}
+
+.navigation {
+  flex: 1;
+  overflow-y: auto;
+}
+
+.nav-heading {
+  color: #8094b1;
+  font-size: 11px;
+  letter-spacing: 1px;
+  margin: 24px 12px 10px;
+}
+
+.nav-item {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  min-height: 42px;
+  padding: 9px 12px;
+  margin-bottom: 4px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: #c4d1e5;
+  text-align: left;
+  font-size: 13px;
+  text-decoration: none;
+}
+
+.nav-item:not(.disabled):hover {
+  background: #203553;
+  text-decoration: none;
+}
+
+.nav-item.router-link-active {
+  background: #2856a9;
+  color: white;
+  font-weight: 600;
+}
+
+.nav-mark {
+  display: grid;
+  place-items: center;
+  width: 21px;
+  height: 21px;
+  border: 1px solid currentColor;
+  border-radius: 5px;
+  font-size: 10px;
+  opacity: .9;
+  flex-shrink: 0;
+}
+
+.disabled {
+  color: #8191aa;
+  cursor: not-allowed;
+}
+
+.locked {
+  margin-left: auto;
+  font-size: 10px;
+  color: #8294b0;
+  white-space: nowrap;
+}
+
+.sidebar-footer {
+  border-top: 1px solid #2c3c55;
+  padding: 18px 10px 0;
+  color: #8094b1;
+  font-size: 11px;
+  line-height: 1.8;
+}
+
+.version-label {
+  font-weight: 600;
+  color: #b7c9e4;
+}
+
+.workspace-main {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 68px;
+  padding: 0 30px;
+  gap: 14px;
+  background: white;
+  border-bottom: 1px solid #e4e9f1;
+}
+
+.breadcrumb {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 13px;
+  color: #8591a3;
+}
+
+.breadcrumb strong {
+  color: #33435b;
+  font-weight: 500;
+}
+
+.header-actions,
+.user-link {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.user-link {
+  color: #34445c;
+  font-size: 13px;
+}
+
+.avatar {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: #e9efff;
+  color: #2457d6;
+  font-weight: 600;
+}
+
+.header-divider {
+  height: 22px;
+  width: 1px;
+  background: #e4e9f1;
+}
+
+.main-content {
+  flex: 1;
+  padding: 32px;
+  width: 100%;
+  max-width: 1440px;
+  margin: 0 auto;
+}
+
+.workspace-footer {
+  padding: 24px;
+  text-align: center;
+  font-size: 12px;
+  color: #8b98aa;
+}
+
+.logout-description {
+  line-height: 1.8;
+  margin-top: 0;
+}
+
+.verify-panel {
+  padding: 32px;
+}
+
+@media (max-width: 900px) {
+  .workspace {
+    grid-template-columns: 180px minmax(0, 1fr);
+  }
+
+  .brand-text small,
+  .locked {
+    display: none;
+  }
+
+  .main-content {
+    padding: 20px;
+  }
+
+  .topbar {
+    padding: 0 20px;
+  }
+}
+
+@media (max-width: 600px) {
+  .workspace {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .sidebar {
+    position: static;
+    height: auto;
+    padding: 12px;
+  }
+
+  .brand {
+    padding-bottom: 12px;
+  }
+
+  .navigation {
+    display: flex;
+    gap: 6px;
+  }
+
+  .nav-heading,
+  .sidebar-footer,
+  .nav-item.disabled {
+    display: none;
+  }
+
+  .nav-item {
+    width: auto;
+  }
+
+  .main-content {
+    padding: 16px;
+  }
+
+  .breadcrumb {
+    font-size: 12px;
+  }
+
+  .header-actions {
+    gap: 4px;
+  }
+}
+</style>

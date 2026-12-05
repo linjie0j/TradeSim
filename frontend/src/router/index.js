@@ -1,0 +1,133 @@
+import { createRouter, createWebHistory } from 'vue-router'
+import { useAuth } from '../composables/useAuth'
+
+const router = createRouter({
+  history: createWebHistory(),
+
+  routes: [
+    {
+      path: '/',
+      component: () => import('../layouts/MainLayout.vue'),
+
+      meta: {
+        requiresAuth: true
+      },
+
+      children: [
+        {
+          path: '',
+          redirect: '/home'
+        },
+        {
+          path: 'home',
+          name: 'home',
+          component: () => import('../views/home/HomeView.vue'),
+          meta: {
+            title: '首页概览'
+          }
+        },
+        {
+          path: 'profile',
+          name: 'profile',
+          component: () => import('../views/user/ProfileView.vue'),
+          meta: {
+            title: '个人中心'
+          }
+        }
+      ]
+    },
+
+    {
+      path: '/login',
+      name: 'login',
+      component: () => import('../views/auth/LoginView.vue'),
+      meta: {
+        title: '用户登录',
+        guestOnly: true
+      }
+    },
+
+    {
+      path: '/register',
+      name: 'register',
+      component: () => import('../views/auth/RegisterView.vue'),
+      meta: {
+        title: '用户注册',
+        guestOnly: true
+      }
+    },
+
+    {
+      path: '/unavailable',
+      name: 'unavailable',
+      component: () => import('../views/StatusView.vue'),
+      meta: {
+        title: '访问异常'
+      }
+    },
+
+    {
+      path: '/:pathMatch(.*)*',
+      redirect: '/home'
+    }
+  ]
+})
+
+// 仅允许跳转到已经实现的受保护页面
+function safeDestination(value) {
+  return value === 'profile' ? 'profile' : 'home'
+}
+
+router.beforeEach(async to => {
+  if (!to.meta.requiresAuth && !to.meta.guestOnly) {
+    return true
+  }
+
+  const { refreshUser, sessionIssue } = useAuth()
+
+  try {
+    const user = await refreshUser()
+
+    // 未登录访问受保护页面
+    if (to.meta.requiresAuth && !user) {
+      return {
+        name: 'login',
+        query: {
+          reason: sessionIssue.value || 'required',
+          next: safeDestination(to.name)
+        }
+      }
+    }
+
+    // 已登录用户无需重复登录或注册
+    if (to.meta.guestOnly && user) {
+      return {
+        name: safeDestination(to.query.next)
+      }
+    }
+
+    return true
+  } catch (error) {
+    // 后端暂时不可用时仍允许显示登录页面
+    if (to.meta.guestOnly) return true
+
+    return {
+      name: 'unavailable',
+      query: {
+        reason: error.code === 1008
+          ? 'forbidden'
+          : 'unavailable',
+        next: safeDestination(to.name)
+      }
+    }
+  }
+})
+
+router.afterEach((to, from, failure) => {
+  if (!failure) {
+    document.title =
+      `${to.meta.title || '证券模拟交易系统'} | TradeSim`
+  }
+})
+
+export default router
