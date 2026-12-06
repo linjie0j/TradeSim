@@ -25,6 +25,7 @@ import org.mockito.ArgumentCaptor;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.Mockito.verify;
+import com.tradesim.user.session.SessionAuthHelper;
 
 /**
  * 用户注册接口 Bean Validation 参数校验测试。
@@ -37,7 +38,8 @@ import static org.mockito.Mockito.verify;
 @WebMvcTest(controllers = UserController.class)
 @Import({
         JacksonConfig.class,
-        GlobalExceptionHandler.class
+        GlobalExceptionHandler.class,
+        SessionAuthHelper.class
 })
 class UserControllerValidationTest {
 

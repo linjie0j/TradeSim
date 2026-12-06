@@ -8,6 +8,7 @@ import com.tradesim.user.entity.SysUser;
 import com.tradesim.user.mapper.UserMapper;
 import com.tradesim.user.service.UserService;
 import com.tradesim.user.session.SessionKeys;
+import com.tradesim.testing.IsolatedDatabaseTest;
 
 import com.zaxxer.hikari.HikariDataSource;
 
@@ -63,6 +64,7 @@ import static org.mockito.Mockito.doThrow;
  *
  * 仅允许在本地开发数据库中运行。
  */
+@IsolatedDatabaseTest
 @SpringBootTest(
         webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
         properties = "server.servlet.session.cookie.secure=${tradesim.test.cookie.secure:false}"

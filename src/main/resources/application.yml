@@ -16,8 +16,8 @@ spring:
     username: root
     password: ${DB_PASSWORD}
     hikari:
-      # 每个新建数据库连接统一使用 UTC+08:00
-      connection-init-sql: "SET SESSION time_zone = '+08:00'"
+      # 新连接统一使用 UTC+08:00，并固定唯一键异常的消息语言
+      connection-init-sql: "SET SESSION time_zone = '+08:00', SESSION lc_messages = 'en_US'"
 
 mybatis:
   configuration:

@@ -17,6 +17,10 @@ public enum ErrorCode {
     VALIDATION_FAILED(1001, 400, "参数校验失败"),
     INVALID_JSON(1002, 400, "JSON 格式错误"),
 
+    // 模拟证券账户相关错误
+    ACCOUNT_ALREADY_EXISTS(2001, 409, "模拟证券账户已存在"),
+    ACCOUNT_NOT_FOUND(2002, 404, "模拟证券账户不存在"),
+
     // 用户与权限相关错误
     USERNAME_ALREADY_EXISTS(1003, 409, "用户名已存在"),
     INVALID_CREDENTIALS(1004, 401, "用户名或密码错误"),
@@ -34,6 +38,8 @@ public enum ErrorCode {
     // 系统相关错误
     SERVICE_UNAVAILABLE(1098, 503, "服务暂不可用"),
     INTERNAL_SERVER_ERROR(1099, 500, "系统内部错误");
+
+
 
     /**
      * 业务错误码

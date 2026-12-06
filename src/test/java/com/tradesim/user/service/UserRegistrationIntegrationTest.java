@@ -6,6 +6,7 @@ import com.tradesim.exception.BusinessException;
 import com.tradesim.user.dto.RegisterRequest;
 import com.tradesim.user.entity.SysUser;
 import com.tradesim.user.mapper.UserMapper;
+import com.tradesim.testing.IsolatedDatabaseTest;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -42,6 +43,7 @@ import static org.junit.jupiter.api.Assertions.*;
  * 4. 不在测试类上统一添加 @Transactional，
  *    避免影响多线程并发测试及真实事务提交验证。
  */
+@IsolatedDatabaseTest
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.NONE)
 class UserRegistrationIntegrationTest {
 

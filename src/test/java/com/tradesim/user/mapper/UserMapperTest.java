@@ -2,6 +2,7 @@
 package com.tradesim.user.mapper;
 
 import com.tradesim.user.entity.SysUser;
+import com.tradesim.testing.IsolatedDatabaseTest;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -35,6 +36,7 @@ import static org.junit.jupiter.api.Assertions.*;
  * 本测试应连接本地开发数据库，
  * 不允许连接生产环境数据库执行。
  */
+@IsolatedDatabaseTest
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.NONE)
 @Transactional
 class UserMapperTest {
