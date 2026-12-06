@@ -20,6 +20,7 @@ public enum ErrorCode {
     // 模拟证券账户相关错误
     ACCOUNT_ALREADY_EXISTS(2001, 409, "模拟证券账户已存在"),
     ACCOUNT_NOT_FOUND(2002, 404, "模拟证券账户不存在"),
+    ACCOUNT_CLOSED(2003, 409, "模拟证券账户已销户"),
 
     // 用户与权限相关错误
     USERNAME_ALREADY_EXISTS(1003, 409, "用户名已存在"),

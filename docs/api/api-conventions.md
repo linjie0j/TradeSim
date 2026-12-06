@@ -1,12 +1,12 @@
 # TradeSim RESTful API 接口设计规范
 
 - 文档版本：1.2（v0.1.0 发布同步）
-- 项目版本：v0.1.0
+- 文档适用项目版本：v0.1.0–v0.3.0
 - API 主版本：v1
-- 更新日期：2026-12-05
+- 更新日期：2026-12-06
 - 适用范围：TradeSim 后端 JSON API；未来模块按版本逐步落实。
 
-> [ADR-001](../decisions/ADR-001-session-authentication-v0.1.0.md) 确定 v0.1.0 的 Session 认证。[ADR-002](../decisions/ADR-002-business-first-development.md) 更新后续版本路线。U001–U004 已实现并通过本地验收，详细接口见 [v0.1.0 用户模块](v0.1.0-user-api.md)。
+> [ADR-001](../decisions/ADR-001-session-authentication-v0.1.0.md) 确定 v0.1.0 的 Session 认证。[ADR-002](../decisions/ADR-002-business-first-development.md) 更新后续版本路线。U001–U004 已实现并通过本地验收，详细接口见 [v0.1.0 用户模块](v0.1.0-user-api.md)及 [v0.3.0 模拟证券账户](v0.3.0-account-api.md)。
 
 ## 1. 基础约定
 
@@ -23,11 +23,11 @@
 | 响应 | 复用 `com.tradesim.pojo.Result` |
 | 接口文档 | Markdown + OpenAPI + Apifox |
 
-项目版本 `v0.1.0` 和 API 版本 `/api/v1` 独立。新增兼容接口/可选字段无需增加 API 主版本；删除字段、改变类型、语义或错误码等破坏兼容的变更需评估 `/api/v2`，记录迁移说明。文档随代码一起维护。
+项目版本和 API 版本 `/api/v1` 独立。新增兼容接口/可选字段无需增加 API 主版本；删除字段、改变类型、语义或错误码等破坏兼容的变更需评估 `/api/v2`，记录迁移说明。文档随代码一起维护。
 
 ## 2. URL 与 HTTP 方法
 
-资源示例（除用户模块候选接口外，其余不构成已发布接口）：
+下表包含现有用户、模拟证券账户接口及其他模块的设计示例。
 
 | 方法 | URL 示例 | 语义 |
 |---|---|---|
@@ -39,6 +39,10 @@
 | DELETE | `/api/v1/watchlist-items/{id}` | 删除资源示例 |
 | POST | `/api/v1/auth/login` | 登录并创建 Session |
 | POST | `/api/v1/auth/logout` | 销毁会话，幂等成功 |
+| POST | `/api/v1/accounts` | 申请模拟证券账户 |
+| GET | `/api/v1/accounts/me` | 查询本人账户 |
+| PATCH | `/api/v1/accounts/me` | 修改本人账户名称，相同名称幂等成功 |
+| POST | `/api/v1/accounts/me/close` | 销户，重复申请幂等成功 |
 | POST | `/api/v1/orders/{orderId}/cancel` | 撤销委托，保留历史记录 |
 | POST | `/api/v1/accounts/{accountId}/deposits` | 创建模拟资金转入业务 |
 
@@ -66,7 +70,7 @@ HTTP 状态表达协议层面的处理结果，`Result.code` 表达应用层结�
 | 500 Internal Server Error | 未预期服务器异常 |
 | 503 Service Unavailable | 服务暂不可用；适用时返回 Retry-After |
 
-v0.1.0 的 401 使用应用自定义 `WWW-Authenticate: Session realm="TradeSim"`（非标准注册认证方案，仅用于提示客户端调用登录接口）；不发送 Bearer challenge。401 表示登录凭据错误或没有有效身份，403 表示已确认身份但账户停用或权限不足。登录凭据错误的响应体统一。公开部署前仍需评估用户名枚举和认证耗时差异。网关、反向代理等基础设施产生的错误可能不具备 Result 格式，客户端需容错。
+会话认证的 401 使用应用自定义 `WWW-Authenticate: Session realm="TradeSim"`（非标准注册认证方案，仅用于提示客户端调用登录接口）；不发送 Bearer challenge。401 表示登录凭据错误或没有有效身份，403 表示已确认身份但账户停用或权限不足。登录凭据错误的响应体统一。公开部署前仍需评估用户名枚举和认证耗时差异。网关、反向代理等基础设施产生的错误可能不具备 Result 格式，客户端需容错。
 
 ### 3.1 统一 JSON 响应（统一形态）
 
@@ -103,8 +107,11 @@ v0.1.0 的 401 使用应用自定义 `WWW-Authenticate: Session realm="TradeSim"
 | 1012 | 429 | 请求过于频繁（后续限流） |
 | 1098 | 503 | 服务暂不可用 |
 | 1099 | 500 | 系统内部错误 |
+| 2001 | 409 | 模拟证券账户已存在 |
+| 2002 | 404 | 模拟证券账户不存在 |
+| 2003 | 409 | 模拟证券账户已销户 |
 
-保留现有枚举名称、编号和 message；TOKEN_MISSING/TOKEN_INVALID 在 v0.1.0 分别表达缺失及无效 Session 凭证，而不是 JWT。不新增错误码。后续模块预留号段（不提前定义具体码）：2000–2999 账户与资金；3000–3999 证券与行情；4000–4999 委托与成交；5000–5999 持仓与资产；6000–6999 清算对账；7000–7999 风控；8000–8999 运营管理。公共错误复用已有 code，不按模块重复定义。
+保留现有枚举名称、编号和 message；TOKEN_MISSING/TOKEN_INVALID 在 v0.1.0 分别表达缺失及无效 Session 凭证，而不是 JWT。2001–2003 由 v0.3.0 账户接口使用。后续模块按号段分配：2000–2999 账户与资金；3000–3999 证券与行情；4000–4999 委托与成交；5000–5999 持仓与资产；6000–6999 清算对账；7000–7999 风控；8000–8999 运营管理。公共错误复用已有 code，不按模块重复定义。
 
 ## 4. 请求参数与数据类型
 
@@ -146,7 +153,7 @@ Cookie: JSESSIONID=<opaque-session-id>
 
 Cookie 约定：HttpOnly；SameSite=Lax 作为同站开发初始方案；Path=/（当前根 context）；正式 HTTPS 必须 Secure，开发环境 localhost HTTP 不强制 Secure；不设置 Domain（host-only）。登录、退出、当前用户所有应用响应均采用 `Cache-Control: no-store`；U001 已验收契约不变。不得在 URL、日志、公开仓库或 JSON 响应中泄露真实 JSESSIONID、密码、哈希。Session Cookie 通过 HTTP 响应头设置。
 
-Cookie 会自动携带，HttpOnly 与 SameSite 不能完全替代 CSRF 防护。正式浏览器联调前需评估登录、退出及其他状态变更请求的 CSRF 风险，限制跨站请求；引入依赖 Session 的开户、资金与交易写操作前，必须落实相应 CSRF 防护。跨 Origin 联调时配置明确的允许来源和凭证策略，不使用凭证加通配来源。公开部署前补齐暴力尝试限制等必要安全措施。
+Cookie 会自动携带，HttpOnly 与 SameSite 仅提供基础防护。v0.3.0 模拟证券账户写接口的 CSRF 防护按批准延期，限本机回环与隔离开发，自动化验收使用 trade_sim_test。公开部署或开放跨 Origin 浏览器联调前须落实 CSRF、防暴力尝试及相应防护，并配置明确的跨 Origin 允许来源和凭证策略。后续资金和交易等依赖 Session 的写操作仍按其阶段落实 CSRF 防护。
 
 ### 5.2 后续版本的认证路线
 
@@ -192,6 +199,10 @@ Cookie 会自动携带，HttpOnly 与 SameSite 不能完全替代 CSRF 防护。
 | POST | `/api/v1/auth/logout` | 可选 Session | 退出，200（幂等） |
 
 注册不创建证券账户，不发放模拟资金；默认角色和状态由后端设置；用户资料响应只包含允许展示的字段。不提供用户管理 CRUD、分页、资金交易等尚未开放的接口。
+
+### v0.3.0 模拟证券账户
+
+A001–A004 均使用 Session Cookie 和 `Cache-Control: no-store`。改名与销户成功统一返回 HTTP 200 和 `{"code":0,"message":"success","data":null}`，销户请求体为空。账户名称的长度按 Java `strip()` 后的 UTF-16 代码单元计算。已销户记录可查，重复销户幂等，禁止改名和重新开户。详见 [账户 API](v0.3.0-account-api.md)。
 
 ## 9. 文档与验收规范
 

@@ -41,7 +41,7 @@ import static org.junit.jupiter.api.Assertions.*;
 /**
  * 模拟证券账户真实 HTTP 集成测试。
  *
- * 仅允许在本地开发数据库运行。
+ * 仅允许在本地隔离测试数据库 trade_sim_test 运行。
  * 使用独立的随机测试用户，测试结束后主动清理数据。
  */
 @IsolatedDatabaseTest
@@ -71,6 +71,10 @@ class AccountIntegrationTest {
 
     private static final String ACCOUNT_URL =
             "/api/v1/accounts";
+
+    private static final String ACCOUNT_ME_URL = ACCOUNT_URL + "/me";
+
+    private static final String ACCOUNT_CLOSE_URL = ACCOUNT_ME_URL + "/close";
 
     private static final String PASSWORD = "Trade1234";
 
@@ -217,41 +221,38 @@ class AccountIntegrationTest {
             String body,
             String sessionCookie) {
 
-        HttpRequest.Builder builder =
-                HttpRequest.newBuilder()
-                        .uri(
-                                URI.create(
-                                        "http://localhost:"
-                                                + port
-                                                + path
-                                )
-                        )
-                        .timeout(Duration.ofSeconds(15))
-                        .header("Accept", "application/json");
+        HttpRequest.Builder builder = HttpRequest.newBuilder()
+                .uri(URI.create(
+                        "http://localhost:" + port + path
+                ))
+                .timeout(Duration.ofSeconds(15))
+                .header("Accept", "application/json");
 
         if (sessionCookie != null) {
-
             builder.header("Cookie", sessionCookie);
         }
 
-        if ("POST".equals(method)) {
+        // POST、PATCH 均支持 JSON 请求体
+        if ("POST".equals(method) || "PATCH".equals(method)) {
 
-            builder.header(
-                    "Content-Type",
-                    "application/json"
-            );
+            builder.header("Content-Type", "application/json");
 
-            builder.POST(
+            builder.method(
+                    method,
                     body == null
                             ? HttpRequest.BodyPublishers.noBody()
-                            : HttpRequest.BodyPublishers.ofString(
-                            body
-                    )
+                            : HttpRequest.BodyPublishers.ofString(body)
             );
+
+        } else if ("GET".equals(method)) {
+
+            builder.GET();
 
         } else {
 
-            builder.GET();
+            throw new IllegalArgumentException(
+                    "不支持的测试请求方法：" + method
+            );
         }
 
         return builder.build();
@@ -713,8 +714,8 @@ class AccountIntegrationTest {
      * 验证已销户的历史账户仍然可查询，
      * 并且不能重新开户。
      *
-     * 本测试直接修改数据库状态，
-     * 不代表已经实现销户接口。
+     * 本测试直接构造历史销户记录，
+     * 用于独立验证查询与禁止重新开户的既有行为。
      */
     @Test
     void shouldPreserveClosedAccount() throws Exception {
@@ -758,4 +759,326 @@ class AccountIntegrationTest {
                 2001
         );
     }
+
+    // =========================================================
+    // 第二批：A003 修改账户名称、A004 申请销户
+    // =========================================================
+
+    /** 构造合法的账户名称 JSON，避免手工拼接转义字符。 */
+    private String renameBody(String name) {
+        return jsonMapper.writeValueAsString(Map.of("accountName", name));
+    }
+
+    /** 通过真实 HTTP 接口取得当前账户快照。 */
+    private JsonNode queryAccount(String sessionCookie) throws Exception {
+        return assertResponse(
+                send("GET", ACCOUNT_ME_URL, null, sessionCookie),
+                200, 0
+        ).get("data");
+    }
+
+    /** 验证 A003、A004 成功响应的完整契约。 */
+    private void assertLifecycleSuccess(HttpResponse<String> response)
+            throws Exception {
+        JsonNode json = assertResponse(response, 200, 0);
+        assertEquals("success", json.get("message").asText());
+        assertTrue(json.get("data").isNull());
+    }
+
+    /** 为当前测试用户开立证券账户。 */
+    private void openTestAccount() throws Exception {
+        JsonNode opened = assertResponse(
+                send("POST", ACCOUNT_URL, VALID_BODY, cookie), 201, 0
+        );
+        assertTrue(opened.get("data").isNull());
+    }
+
+    /** 验证名称规范化、正常修改和相同名称更新。 */
+    @Test
+    void shouldRenameAccountAndAcceptSameName() throws Exception {
+        openTestAccount();
+        JsonNode before = queryAccount(cookie);
+
+        assertLifecycleSuccess(send(
+                "PATCH", ACCOUNT_ME_URL,
+                renameBody("  新的长期投资账户  "), cookie
+        ));
+
+        JsonNode renamed = queryAccount(cookie);
+        assertEquals("新的长期投资账户", renamed.get("accountName").asText());
+        assertEquals(before.get("id"), renamed.get("id"));
+        assertEquals(before.get("createTime"), renamed.get("createTime"));
+        assertEquals("ACTIVE", renamed.get("status").asText());
+        assertTrue(renamed.get("closeTime").isNull());
+
+        // DATETIME 精度为秒，跨过时间边界以检测无意义的时间刷新。
+        Thread.sleep(1100);
+        assertLifecycleSuccess(send(
+                "PATCH", ACCOUNT_ME_URL, renameBody("新的长期投资账户"), cookie
+        ));
+        assertEquals(renamed, queryAccount(cookie));
+    }
+
+    /** 验证非法名称、错误 JSON 类型及受保护字段。 */
+    @Test
+    void shouldRejectInvalidRenameRequest() throws Exception {
+        openTestAccount();
+        JsonNode before = queryAccount(cookie);
+
+        List<String> invalidBodies = List.of(
+                "{}",
+                "{\"accountName\":null}",
+                "{\"accountName\":\"\"}",
+                "{\"accountName\":\"   \"}",
+                "{\"accountName\":\"\\t\\n\"}",
+                renameBody("a".repeat(31)),
+                renameBody("😀".repeat(16)),
+                "{\"accountName\":\"\\u0000\"}",
+                "{\"accountName\":\"新名称\",\"id\":1}",
+                "{\"accountName\":\"新名称\",\"userId\":1}",
+                "{\"accountName\":\"新名称\",\"status\":\"CLOSED\"}",
+                "{\"accountName\":\"新名称\",\"createTime\":\"2026-01-01\"}",
+                "{\"accountName\":\"新名称\",\"updateTime\":null}",
+                "{\"accountName\":\"新名称\",\"closeTime\":null}"
+        );
+
+        for (String body : invalidBodies) {
+            assertResponse(send("PATCH", ACCOUNT_ME_URL, body, cookie), 400, 1001);
+        }
+
+        assertResponse(send("PATCH", ACCOUNT_ME_URL, null, cookie), 400, 1001);
+
+        for (String body : List.of(
+                "{\"accountName\":123}",
+                "{\"accountName\":true}",
+                "{\"accountName\":[]}",
+                "{\"accountName\":\"新名称\",}"
+        )) {
+            assertResponse(send("PATCH", ACCOUNT_ME_URL, body, cookie), 400, 1002);
+        }
+
+        // 非法请求不得改变原始账户记录。
+        assertEquals(before, queryAccount(cookie));
+
+        String maxName = "a".repeat(30);
+        assertLifecycleSuccess(send(
+                "PATCH", ACCOUNT_ME_URL, renameBody("  " + maxName + "  "), cookie
+        ));
+        assertEquals(maxName, queryAccount(cookie).get("accountName").asText());
+    }
+
+    /** 未开户时，修改名称和销户均返回 404/2002。 */
+    @Test
+    void shouldRejectLifecycleOperationsWithoutAccount() throws Exception {
+        assertResponse(send(
+                "PATCH", ACCOUNT_ME_URL, renameBody("新账户名称"), cookie
+        ), 404, 2002);
+        assertResponse(send("POST", ACCOUNT_CLOSE_URL, null, cookie), 404, 2002);
+        assertNull(accountMapper.findByUserId(userId));
+    }
+
+    /** 验证完整销户生命周期、重复销户及历史记录保留。 */
+    @Test
+    void shouldCloseAccountAndPreserveHistory() throws Exception {
+        openTestAccount();
+        JsonNode before = queryAccount(cookie);
+
+        assertLifecycleSuccess(send("POST", ACCOUNT_CLOSE_URL, null, cookie));
+        JsonNode closed = queryAccount(cookie);
+
+        assertEquals(before.get("id"), closed.get("id"));
+        assertEquals(before.get("accountName"), closed.get("accountName"));
+        assertEquals(before.get("createTime"), closed.get("createTime"));
+        assertEquals("CLOSED", closed.get("status").asText());
+        assertFalse(closed.get("closeTime").isNull());
+        assertEquals(ZoneOffset.ofHours(8),
+                OffsetDateTime.parse(closed.get("closeTime").asText()).getOffset());
+
+        // 跨过时间精度边界，验证重复销户不覆盖首次销户时间。
+        Thread.sleep(1100);
+        assertLifecycleSuccess(send("POST", ACCOUNT_CLOSE_URL, null, cookie));
+        assertEquals(closed, queryAccount(cookie));
+
+        assertResponse(send(
+                "PATCH", ACCOUNT_ME_URL, renameBody("销户后尝试修改"), cookie
+        ), 409, 2003);
+
+        // 已销户账户即使提交相同名称也应拒绝修改。
+        assertResponse(send(
+                "PATCH", ACCOUNT_ME_URL,
+                renameBody(closed.get("accountName").asText()), cookie
+        ), 409, 2003);
+
+        assertResponse(send("POST", ACCOUNT_URL, VALID_BODY, cookie), 409, 2001);
+        assertEquals(closed, queryAccount(cookie));
+        assertEquals(1, jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM trade_account WHERE user_id = ?",
+                Integer.class, userId
+        ));
+    }
+
+    /** 验证未登录及伪造 Session 均不能修改或销户。 */
+    @Test
+    void shouldRequireAuthenticationForLifecycleOperations() throws Exception {
+        openTestAccount();
+        JsonNode before = queryAccount(cookie);
+
+        assertResponse(send("PATCH", ACCOUNT_ME_URL, renameBody("新名称"), null),
+                401, 1006);
+        assertResponse(send("POST", ACCOUNT_CLOSE_URL, null, null), 401, 1006);
+
+        String invalidCookie = "JSESSIONID=invalid-session";
+        assertResponse(send(
+                "PATCH", ACCOUNT_ME_URL, renameBody("新名称"), invalidCookie
+        ), 401, 1007);
+        assertResponse(send("POST", ACCOUNT_CLOSE_URL, null, invalidCookie), 401, 1007);
+        assertEquals(before, queryAccount(cookie));
+    }
+
+    /** 独立验证停用用户调用 A003、A004，以及旧 Session 失效。 */
+    @Test
+    void shouldRejectDisabledUserLifecycleOperations() throws Exception {
+        openTestAccount();
+        JsonNode before = queryAccount(cookie);
+
+        jdbcTemplate.update("UPDATE sys_user SET status = 'DISABLED' WHERE id = ?", userId);
+        assertResponse(send(
+                "PATCH", ACCOUNT_ME_URL, renameBody("非法修改"), cookie
+        ), 403, 1005);
+        assertResponse(send("POST", ACCOUNT_CLOSE_URL, null, cookie), 401, 1007);
+
+        // 恢复并重新登录，再次停用，独立验证 A004 的认证行为。
+        jdbcTemplate.update("UPDATE sys_user SET status = 'ACTIVE' WHERE id = ?", userId);
+        String username = createdUsers.get(0).username();
+        cookie = login(username);
+        jdbcTemplate.update("UPDATE sys_user SET status = 'DISABLED' WHERE id = ?", userId);
+        assertResponse(send("POST", ACCOUNT_CLOSE_URL, null, cookie), 403, 1005);
+        assertResponse(send(
+                "PATCH", ACCOUNT_ME_URL, renameBody("非法修改"), cookie
+        ), 401, 1007);
+
+        jdbcTemplate.update("UPDATE sys_user SET status = 'ACTIVE' WHERE id = ?", userId);
+        assertResponse(send("GET", ACCOUNT_ME_URL, null, cookie), 401, 1007);
+        cookie = login(username);
+        assertEquals(before, queryAccount(cookie));
+    }
+
+    /** 用户 B 不能通过 Query 或 JSON 指定用户 A 并操作其账户。 */
+    @Test
+    void shouldIsolateAccountLifecycleOperations() throws Exception {
+        openTestAccount();
+        JsonNode accountA = queryAccount(cookie);
+
+        TestUser userB = createUser();
+        String cookieB = login(userB.username());
+
+        assertResponse(send(
+                "PATCH", ACCOUNT_ME_URL + "?userId=" + userId,
+                renameBody("越权修改"), cookieB
+        ), 404, 2002);
+        assertResponse(send(
+                "POST", ACCOUNT_CLOSE_URL + "?userId=" + userId, null, cookieB
+        ), 404, 2002);
+
+        assertResponse(send("POST", ACCOUNT_URL, renameBody("用户B账户"), cookieB),
+                201, 0);
+        assertResponse(send(
+                "PATCH", ACCOUNT_ME_URL,
+                """
+                {
+                    "accountName": "越权修改",
+                    "userId": %d
+                }
+                """.formatted(userId), cookieB
+        ), 400, 1001);
+
+        // 额外 Query 参数不参与身份认证，实际操作仍然只针对 B。
+        assertLifecycleSuccess(send(
+                "PATCH", ACCOUNT_ME_URL + "?userId=" + userId,
+                renameBody("用户B新账户名称"), cookieB
+        ));
+        assertEquals("用户B新账户名称", queryAccount(cookieB).get("accountName").asText());
+        assertLifecycleSuccess(send(
+                "POST", ACCOUNT_CLOSE_URL + "?userId=" + userId, null, cookieB
+        ));
+        assertEquals("CLOSED", queryAccount(cookieB).get("status").asText());
+        assertEquals(accountA, queryAccount(cookie));
+    }
+
+    /** 两个并发销户请求均可成功，但只发生一次状态转换。 */
+    @Test
+    void shouldHandleConcurrentClosing() throws Exception {
+        openTestAccount();
+        JsonNode before = queryAccount(cookie);
+        HttpRequest first = buildRequest("POST", ACCOUNT_CLOSE_URL, null, cookie);
+        HttpRequest second = buildRequest("POST", ACCOUNT_CLOSE_URL, null, cookie);
+
+        var future1 = client.sendAsync(first, HttpResponse.BodyHandlers.ofString());
+        var future2 = client.sendAsync(second, HttpResponse.BodyHandlers.ofString());
+        CompletableFuture.allOf(future1, future2).get(20, TimeUnit.SECONDS);
+
+        assertLifecycleSuccess(future1.get());
+        assertLifecycleSuccess(future2.get());
+        JsonNode closed = queryAccount(cookie);
+        assertEquals("CLOSED", closed.get("status").asText());
+        assertFalse(closed.get("closeTime").isNull());
+        assertEquals(before.get("id"), closed.get("id"));
+        assertEquals(before.get("accountName"), closed.get("accountName"));
+        assertEquals(before.get("createTime"), closed.get("createTime"));
+        assertEquals(1, jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM trade_account WHERE user_id = ?",
+                Integer.class, userId
+        ));
+
+        Thread.sleep(1100);
+        assertLifecycleSuccess(send("POST", ACCOUNT_CLOSE_URL, null, cookie));
+        assertEquals(closed, queryAccount(cookie));
+    }
+
+    /** 并发修改与销户：根据实际响应校验合法的最终业务状态。 */
+    @Test
+    void shouldKeepStateConsistentDuringRenameAndClose() throws Exception {
+        openTestAccount();
+        JsonNode before = queryAccount(cookie);
+        String oldName = before.get("accountName").asText();
+        String newName = "并发修改名称";
+
+        HttpRequest rename = buildRequest(
+                "PATCH", ACCOUNT_ME_URL, renameBody(newName), cookie
+        );
+        HttpRequest close = buildRequest("POST", ACCOUNT_CLOSE_URL, null, cookie);
+        var renameFuture = client.sendAsync(rename, HttpResponse.BodyHandlers.ofString());
+        var closeFuture = client.sendAsync(close, HttpResponse.BodyHandlers.ofString());
+        CompletableFuture.allOf(renameFuture, closeFuture).get(20, TimeUnit.SECONDS);
+
+        var renameResponse = renameFuture.get();
+        var closeResponse = closeFuture.get();
+        assertLifecycleSuccess(closeResponse);
+
+        JsonNode finalAccount = queryAccount(cookie);
+        assertEquals("CLOSED", finalAccount.get("status").asText());
+        assertFalse(finalAccount.get("closeTime").isNull());
+
+        if (renameResponse.statusCode() == 200) {
+            // 修改先完成：最终销户记录应保留新名称。
+            assertLifecycleSuccess(renameResponse);
+            assertEquals(newName, finalAccount.get("accountName").asText());
+        } else {
+            // 销户先完成：修改被拒绝，保留原名称。
+            assertResponse(renameResponse, 409, 2003);
+            assertEquals(oldName, finalAccount.get("accountName").asText());
+        }
+
+        assertEquals(before.get("id"), finalAccount.get("id"));
+        assertEquals(before.get("createTime"), finalAccount.get("createTime"));
+        assertEquals(1, jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM trade_account WHERE user_id = ?",
+                Integer.class, userId
+        ));
+        assertResponse(send(
+                "PATCH", ACCOUNT_ME_URL, renameBody("销户后修改"), cookie
+        ), 409, 2003);
+        assertEquals(finalAccount, queryAccount(cookie));
+    }
+
 }

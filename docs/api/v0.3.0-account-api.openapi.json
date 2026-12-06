@@ -1,0 +1,896 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "TradeSim 模拟证券账户 API",
+    "version": "0.3.0",
+    "description": "A001–A004 共用 Cookie-only 的 JSESSIONID，Session 空闲超时 30 分钟。v0.3.0 的 CSRF 防护按批准延期，仅用于本机回环隔离联调与测试，公开部署前须落实防护。"
+  },
+  "servers": [
+    {
+      "url": "http://127.0.0.1:8080",
+      "description": "本机联调，按实际端口配置"
+    }
+  ],
+  "security": [
+    {
+      "sessionAuth": []
+    }
+  ],
+  "paths": {
+    "/api/v1/accounts": {
+      "post": {
+        "operationId": "openAccount",
+        "summary": "A001 申请模拟证券账户",
+        "description": "创建本人 ACTIVE 账户。一名用户只占用一条记录，既有账户包括 CLOSED 账户时返回 409/2001。",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AccountNameRequest"
+              },
+              "example": {
+                "accountName": "长期投资账户"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "$ref": "#/components/responses/VoidSuccess"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/UserDisabled"
+          },
+          "409": {
+            "$ref": "#/components/responses/AccountExists"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        }
+      }
+    },
+    "/api/v1/accounts/me": {
+      "get": {
+        "operationId": "getMyAccount",
+        "summary": "A002 查询本人模拟证券账户",
+        "description": "返回本人 ACTIVE 或 CLOSED 账户。未开户返回 404/2002。",
+        "responses": {
+          "200": {
+            "description": "本人账户，含正常或已销户状态",
+            "headers": {
+              "Cache-Control": {
+                "required": true,
+                "description": "禁止缓存",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountResult"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/UserDisabled"
+          },
+          "404": {
+            "$ref": "#/components/responses/AccountNotFound"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        }
+      },
+      "patch": {
+        "operationId": "updateAccountName",
+        "summary": "A003 修改本人模拟证券账户名称",
+        "description": "仅本人 ACTIVE 账户可修改。相同的规范化名称幂等成功并保留快照。CLOSED 账户返回 409/2003。",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AccountNameRequest"
+              },
+              "example": {
+                "accountName": "新的账户名称"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/VoidSuccess"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/UserDisabled"
+          },
+          "404": {
+            "$ref": "#/components/responses/AccountNotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/AccountClosed"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        }
+      }
+    },
+    "/api/v1/accounts/me/close": {
+      "post": {
+        "operationId": "closeAccount",
+        "summary": "A004 申请本人模拟证券账户销户",
+        "description": "发送空请求体。首次原子转换 ACTIVE → CLOSED 并记录销户时间，重复销户幂等成功且保留首次销户时间。销户记录继续可查并占用原开户名额。",
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/VoidSuccess"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/UserDisabled"
+          },
+          "404": {
+            "$ref": "#/components/responses/AccountNotFound"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "sessionAuth": {
+        "type": "apiKey",
+        "in": "cookie",
+        "name": "JSESSIONID",
+        "description": "通过用户登录，由浏览器或测试客户端保存的 HttpOnly、SameSite=Lax、Path=/ 会话 Cookie。"
+      }
+    },
+    "schemas": {
+      "AccountNameRequest": {
+        "type": "object",
+        "required": [
+          "accountName"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "accountName": {
+            "type": "string",
+            "description": "先执行 Java String.strip()，其结果以 String.length() 计算为 1–30 个 UTF-16 代码单元。补充字符占 2 个单元。禁止 NUL 和不可编码为 UTF-8 的字符串。",
+            "example": "长期投资账户"
+          }
+        }
+      },
+      "AccountInfo": {
+        "type": "object",
+        "required": [
+          "id",
+          "accountName",
+          "status",
+          "createTime",
+          "updateTime",
+          "closeTime"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[1-9][0-9]*$",
+            "example": "123"
+          },
+          "accountName": {
+            "type": "string",
+            "example": "长期投资账户"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "ACTIVE",
+              "CLOSED"
+            ]
+          },
+          "createTime": {
+            "type": "string",
+            "format": "date-time",
+            "description": "ISO 8601，UTC+08:00",
+            "example": "2026-12-06T16:30:00+08:00"
+          },
+          "updateTime": {
+            "type": "string",
+            "format": "date-time",
+            "description": "ISO 8601，UTC+08:00",
+            "example": "2026-12-06T16:30:00+08:00"
+          },
+          "closeTime": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true,
+            "description": "UTC+08:00 的 ISO 8601 销户时间。ACTIVE 时为 null，CLOSED 时为首次销户时间。",
+            "example": "2026-12-06T17:00:00+08:00"
+          }
+        }
+      },
+      "VoidResult": {
+        "type": "object",
+        "required": [
+          "code",
+          "message",
+          "data"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "type": "integer",
+            "enum": [
+              0
+            ]
+          },
+          "message": {
+            "type": "string",
+            "enum": [
+              "success"
+            ]
+          },
+          "data": {
+            "type": "object",
+            "nullable": true,
+            "enum": [
+              null
+            ]
+          }
+        }
+      },
+      "AccountResult": {
+        "type": "object",
+        "required": [
+          "code",
+          "message",
+          "data"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "type": "integer",
+            "enum": [
+              0
+            ]
+          },
+          "message": {
+            "type": "string",
+            "enum": [
+              "success"
+            ]
+          },
+          "data": {
+            "$ref": "#/components/schemas/AccountInfo"
+          }
+        }
+      }
+    },
+    "responses": {
+      "BadRequest": {
+        "description": "参数校验或 JSON 解析失败",
+        "headers": {
+          "Cache-Control": {
+            "required": true,
+            "description": "禁止缓存",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "no-store"
+              ]
+            }
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "type": "object",
+              "required": [
+                "code",
+                "message",
+                "data"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "code": {
+                  "type": "integer",
+                  "enum": [
+                    1001,
+                    1002
+                  ]
+                },
+                "message": {
+                  "type": "string",
+                  "enum": [
+                    "参数校验失败",
+                    "JSON 格式错误"
+                  ]
+                },
+                "data": {
+                  "type": "object",
+                  "nullable": true,
+                  "enum": [
+                    null
+                  ]
+                }
+              }
+            },
+            "examples": {
+              "code1001": {
+                "value": {
+                  "code": 1001,
+                  "message": "参数校验失败",
+                  "data": null
+                }
+              },
+              "code1002": {
+                "value": {
+                  "code": 1002,
+                  "message": "JSON 格式错误",
+                  "data": null
+                }
+              }
+            }
+          }
+        }
+      },
+      "Unauthorized": {
+        "description": "缺少凭证或会话无效",
+        "headers": {
+          "Cache-Control": {
+            "required": true,
+            "description": "禁止缓存",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "no-store"
+              ]
+            }
+          },
+          "WWW-Authenticate": {
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "Session realm=\"TradeSim\""
+              ]
+            }
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "type": "object",
+              "required": [
+                "code",
+                "message",
+                "data"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "code": {
+                  "type": "integer",
+                  "enum": [
+                    1006,
+                    1007
+                  ]
+                },
+                "message": {
+                  "type": "string",
+                  "enum": [
+                    "未提供登录凭证",
+                    "登录凭证无效或过期"
+                  ]
+                },
+                "data": {
+                  "type": "object",
+                  "nullable": true,
+                  "enum": [
+                    null
+                  ]
+                }
+              }
+            },
+            "examples": {
+              "code1006": {
+                "value": {
+                  "code": 1006,
+                  "message": "未提供登录凭证",
+                  "data": null
+                }
+              },
+              "code1007": {
+                "value": {
+                  "code": 1007,
+                  "message": "登录凭证无效或过期",
+                  "data": null
+                }
+              }
+            }
+          }
+        }
+      },
+      "UserDisabled": {
+        "description": "用户已停用",
+        "headers": {
+          "Cache-Control": {
+            "required": true,
+            "description": "禁止缓存",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "no-store"
+              ]
+            }
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "type": "object",
+              "required": [
+                "code",
+                "message",
+                "data"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "code": {
+                  "type": "integer",
+                  "enum": [
+                    1005
+                  ]
+                },
+                "message": {
+                  "type": "string",
+                  "enum": [
+                    "用户已停用"
+                  ]
+                },
+                "data": {
+                  "type": "object",
+                  "nullable": true,
+                  "enum": [
+                    null
+                  ]
+                }
+              }
+            },
+            "examples": {
+              "code1005": {
+                "value": {
+                  "code": 1005,
+                  "message": "用户已停用",
+                  "data": null
+                }
+              }
+            }
+          }
+        }
+      },
+      "AccountNotFound": {
+        "description": "模拟证券账户不存在",
+        "headers": {
+          "Cache-Control": {
+            "required": true,
+            "description": "禁止缓存",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "no-store"
+              ]
+            }
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "type": "object",
+              "required": [
+                "code",
+                "message",
+                "data"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "code": {
+                  "type": "integer",
+                  "enum": [
+                    2002
+                  ]
+                },
+                "message": {
+                  "type": "string",
+                  "enum": [
+                    "模拟证券账户不存在"
+                  ]
+                },
+                "data": {
+                  "type": "object",
+                  "nullable": true,
+                  "enum": [
+                    null
+                  ]
+                }
+              }
+            },
+            "examples": {
+              "code2002": {
+                "value": {
+                  "code": 2002,
+                  "message": "模拟证券账户不存在",
+                  "data": null
+                }
+              }
+            }
+          }
+        }
+      },
+      "AccountExists": {
+        "description": "模拟证券账户已存在",
+        "headers": {
+          "Cache-Control": {
+            "required": true,
+            "description": "禁止缓存",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "no-store"
+              ]
+            }
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "type": "object",
+              "required": [
+                "code",
+                "message",
+                "data"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "code": {
+                  "type": "integer",
+                  "enum": [
+                    2001
+                  ]
+                },
+                "message": {
+                  "type": "string",
+                  "enum": [
+                    "模拟证券账户已存在"
+                  ]
+                },
+                "data": {
+                  "type": "object",
+                  "nullable": true,
+                  "enum": [
+                    null
+                  ]
+                }
+              }
+            },
+            "examples": {
+              "code2001": {
+                "value": {
+                  "code": 2001,
+                  "message": "模拟证券账户已存在",
+                  "data": null
+                }
+              }
+            }
+          }
+        }
+      },
+      "AccountClosed": {
+        "description": "模拟证券账户已销户",
+        "headers": {
+          "Cache-Control": {
+            "required": true,
+            "description": "禁止缓存",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "no-store"
+              ]
+            }
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "type": "object",
+              "required": [
+                "code",
+                "message",
+                "data"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "code": {
+                  "type": "integer",
+                  "enum": [
+                    2003
+                  ]
+                },
+                "message": {
+                  "type": "string",
+                  "enum": [
+                    "模拟证券账户已销户"
+                  ]
+                },
+                "data": {
+                  "type": "object",
+                  "nullable": true,
+                  "enum": [
+                    null
+                  ]
+                }
+              }
+            },
+            "examples": {
+              "code2003": {
+                "value": {
+                  "code": 2003,
+                  "message": "模拟证券账户已销户",
+                  "data": null
+                }
+              }
+            }
+          }
+        }
+      },
+      "UnsupportedMediaType": {
+        "description": "请求媒体类型不支持",
+        "headers": {
+          "Cache-Control": {
+            "required": true,
+            "description": "禁止缓存",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "no-store"
+              ]
+            }
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "type": "object",
+              "required": [
+                "code",
+                "message",
+                "data"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "code": {
+                  "type": "integer",
+                  "enum": [
+                    1011
+                  ]
+                },
+                "message": {
+                  "type": "string",
+                  "enum": [
+                    "请求媒体类型不支持"
+                  ]
+                },
+                "data": {
+                  "type": "object",
+                  "nullable": true,
+                  "enum": [
+                    null
+                  ]
+                }
+              }
+            },
+            "examples": {
+              "code1011": {
+                "value": {
+                  "code": 1011,
+                  "message": "请求媒体类型不支持",
+                  "data": null
+                }
+              }
+            }
+          }
+        }
+      },
+      "InternalError": {
+        "description": "系统内部错误",
+        "headers": {
+          "Cache-Control": {
+            "required": true,
+            "description": "禁止缓存",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "no-store"
+              ]
+            }
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "type": "object",
+              "required": [
+                "code",
+                "message",
+                "data"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "code": {
+                  "type": "integer",
+                  "enum": [
+                    1099
+                  ]
+                },
+                "message": {
+                  "type": "string",
+                  "enum": [
+                    "系统内部错误"
+                  ]
+                },
+                "data": {
+                  "type": "object",
+                  "nullable": true,
+                  "enum": [
+                    null
+                  ]
+                }
+              }
+            },
+            "examples": {
+              "code1099": {
+                "value": {
+                  "code": 1099,
+                  "message": "系统内部错误",
+                  "data": null
+                }
+              }
+            }
+          }
+        }
+      },
+      "Unavailable": {
+        "description": "服务暂不可用",
+        "headers": {
+          "Cache-Control": {
+            "required": true,
+            "description": "禁止缓存",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "no-store"
+              ]
+            }
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "type": "object",
+              "required": [
+                "code",
+                "message",
+                "data"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "code": {
+                  "type": "integer",
+                  "enum": [
+                    1098
+                  ]
+                },
+                "message": {
+                  "type": "string",
+                  "enum": [
+                    "服务暂不可用"
+                  ]
+                },
+                "data": {
+                  "type": "object",
+                  "nullable": true,
+                  "enum": [
+                    null
+                  ]
+                }
+              }
+            },
+            "examples": {
+              "code1098": {
+                "value": {
+                  "code": 1098,
+                  "message": "服务暂不可用",
+                  "data": null
+                }
+              }
+            }
+          }
+        }
+      },
+      "VoidSuccess": {
+        "description": "成功",
+        "headers": {
+          "Cache-Control": {
+            "required": true,
+            "description": "禁止缓存",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "no-store"
+              ]
+            }
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/VoidResult"
+            },
+            "example": {
+              "code": 0,
+              "message": "success",
+              "data": null
+            }
+          }
+        }
+      }
+    }
+  }
+}

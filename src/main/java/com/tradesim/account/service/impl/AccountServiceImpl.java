@@ -18,6 +18,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.nio.charset.StandardCharsets;
 import java.sql.SQLException;
 import java.time.ZoneOffset;
+import com.tradesim.account.dto.UpdateAccountRequest;
 
 /**
  * 模拟证券账户业务服务实现。
@@ -44,6 +45,9 @@ public class AccountServiceImpl implements AccountService {
     // 账户所属用户唯一索引名称
     private static final String USER_ID_UNIQUE_KEY =
             "uk_trade_account_user_id";
+
+    // 已销户账户状态
+    private static final String CLOSED_STATUS = "CLOSED";
 
     /**
      * 为当前认证用户申请模拟证券账户。
@@ -167,6 +171,130 @@ public class AccountServiceImpl implements AccountService {
                         ? null
                         : account.getCloseTime()
                         .atOffset(DATABASE_TIME_OFFSET)
+        );
+    }
+
+    /**
+     * 修改当前用户的证券账户名称。
+     */
+    @Override
+    @Transactional
+    public void updateAccountName(
+            Long userId,
+            UpdateAccountRequest request) {
+
+        // 1. 校验可信用户ID
+        validateUserId(userId);
+
+        // 2. 防止空请求体
+        if (request == null) {
+            throw new BusinessException(
+                    ErrorCode.VALIDATION_FAILED
+            );
+        }
+
+        // 3. 复用开户时的名称规范化与校验规则
+        String accountName = normalizeAccountName(
+                request.getAccountName()
+        );
+
+        // 4. 直接执行带有状态条件的原子更新
+        int rows = accountMapper.updateAccountName(
+                userId,
+                accountName
+        );
+
+        // 5. 正常更新成功
+        if (rows == 1) {
+            return;
+        }
+
+        // user_id 具有唯一约束，不应该影响多条记录
+        if (rows != 0) {
+            throw new BusinessException(
+                    ErrorCode.INTERNAL_SERVER_ERROR
+            );
+        }
+
+        // 6. 影响行数为0时，以当前读确认账户状态
+        TradeAccount account =
+                accountMapper.findByUserIdForUpdate(userId);
+
+        // 未开户
+        if (account == null) {
+            throw new BusinessException(
+                    ErrorCode.ACCOUNT_NOT_FOUND
+            );
+        }
+
+        // 已销户，不允许修改名称
+        if (CLOSED_STATUS.equals(account.getStatus())) {
+            throw new BusinessException(
+                    ErrorCode.ACCOUNT_CLOSED
+            );
+        }
+
+        // 正常账户修改为相同名称，属于合法的幂等操作
+        if (DEFAULT_STATUS.equals(account.getStatus())
+                && accountName.equals(account.getAccountName())) {
+            return;
+        }
+
+        // 其他情况与预期数据库状态不一致
+        throw new BusinessException(
+                ErrorCode.INTERNAL_SERVER_ERROR
+        );
+    }
+
+    /**
+     * 为当前用户申请模拟证券账户销户。
+     *
+     * 保留原账户记录，不进行物理删除。
+     * 已销户账户重复申请销户时返回成功。
+     */
+    @Override
+    @Transactional
+    public void closeAccount(Long userId) {
+
+        // 1. 校验可信用户ID
+        validateUserId(userId);
+
+        // 2. 原子完成 ACTIVE -> CLOSED 状态转换
+        int rows = accountMapper.closeAccount(userId);
+
+        // 3. 首次销户成功
+        if (rows == 1) {
+            return;
+        }
+
+        // user_id 唯一，不应影响多条记录
+        if (rows != 0) {
+            throw new BusinessException(
+                    ErrorCode.INTERNAL_SERVER_ERROR
+            );
+        }
+
+        // 4. 影响行数为0时查询当前状态
+        TradeAccount account =
+                accountMapper.findByUserIdForUpdate(userId);
+
+        // 未开户
+        if (account == null) {
+            throw new BusinessException(
+                    ErrorCode.ACCOUNT_NOT_FOUND
+            );
+        }
+
+        // 已销户，重复请求直接成功
+        // 不再次执行 UPDATE，保留首次销户时间
+        if (CLOSED_STATUS.equals(account.getStatus())) {
+            return;
+        }
+
+        // ACTIVE 账户本应能够完成状态转换
+        // 若仍处于 ACTIVE，说明出现非预期情况
+        throw new BusinessException(
+                ErrorCode.INTERNAL_SERVER_ERROR
         );
     }
 

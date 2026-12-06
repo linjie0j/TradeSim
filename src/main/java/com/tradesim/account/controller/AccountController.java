@@ -23,6 +23,9 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+import com.tradesim.account.dto.UpdateAccountRequest;
+import org.springframework.web.bind.annotation.PatchMapping;
+
 /**
  * 模拟证券账户控制层。
  *
@@ -96,5 +99,60 @@ public class AccountController {
                 .ok()
                 .cacheControl(CacheControl.noStore())
                 .body(Result.success(accountInfo));
+    }
+
+    /**
+     * 修改本人模拟证券账户名称。
+     *
+     * PATCH /api/v1/accounts/me
+     */
+    @PatchMapping(
+            value = "/me",
+            consumes = MediaType.APPLICATION_JSON_VALUE,
+            produces = MediaType.APPLICATION_JSON_VALUE
+    )
+    public ResponseEntity<Result<Void>> updateAccountName(
+            @Valid @RequestBody(required = false)
+            UpdateAccountRequest request,
+            HttpServletRequest httpRequest) {
+
+        // 从服务端 Session 获取可信用户身份
+        Long userId =
+                sessionAuthHelper.requireUserId(httpRequest);
+
+        // 执行账户名称修改
+        accountService.updateAccountName(userId, request);
+
+        return ResponseEntity
+                .ok()
+                .cacheControl(CacheControl.noStore())
+                .body(Result.success());
+    }
+
+    /**
+     * 申请本人模拟证券账户销户。
+     *
+     * POST /api/v1/accounts/me/close
+     *
+     * 不需要请求体。
+     */
+    @PostMapping(
+            value = "/me/close",
+            produces = MediaType.APPLICATION_JSON_VALUE
+    )
+    public ResponseEntity<Result<Void>> closeAccount(
+            HttpServletRequest httpRequest) {
+
+        // 获取当前认证用户ID
+        Long userId =
+                sessionAuthHelper.requireUserId(httpRequest);
+
+        // 执行销户业务
+        accountService.closeAccount(userId);
+
+        return ResponseEntity
+                .ok()
+                .cacheControl(CacheControl.noStore())
+                .body(Result.success());
     }
 }

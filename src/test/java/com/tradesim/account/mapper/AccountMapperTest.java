@@ -170,4 +170,71 @@ class AccountMapperTest {
                 )
         );
     }
+
+    /**
+     * 验证正常账户允许修改名称。
+     */
+    @Test
+    void shouldUpdateActiveAccountName() {
+
+        TradeAccount original = createAccount();
+        assertEquals(1, accountMapper.insert(original));
+
+        assertEquals(
+                1,
+                accountMapper.updateAccountName(
+                        testUserId,
+                        "修改后的测试账户"
+                )
+        );
+
+        TradeAccount updated =
+                accountMapper.findByUserId(testUserId);
+
+        assertEquals(original.getId(), updated.getId());
+        assertEquals("修改后的测试账户", updated.getAccountName());
+        assertEquals("ACTIVE", updated.getStatus());
+        assertNull(updated.getCloseTime());
+    }
+
+    /**
+     * 验证销户状态转换以及 CLOSED 状态下的条件更新限制。
+     */
+    @Test
+    void shouldPreserveClosedAccount() {
+
+        TradeAccount original = createAccount();
+        assertEquals(1, accountMapper.insert(original));
+
+        // 首次销户成功
+        assertEquals(1, accountMapper.closeAccount(testUserId));
+
+        TradeAccount closed =
+                accountMapper.findByUserIdForUpdate(testUserId);
+
+        assertEquals(original.getId(), closed.getId());
+        assertEquals("CLOSED", closed.getStatus());
+        assertNotNull(closed.getCloseTime());
+
+        // 已销户账户无法修改名称
+        assertEquals(
+                0,
+                accountMapper.updateAccountName(
+                        testUserId,
+                        "不应保存的新名称"
+                )
+        );
+
+        // 重复销户不会再次更新记录
+        assertEquals(0, accountMapper.closeAccount(testUserId));
+
+        TradeAccount saved =
+                accountMapper.findByUserIdForUpdate(testUserId);
+
+        assertEquals(original.getId(), saved.getId());
+        assertEquals(closed.getStatus(), saved.getStatus());
+        assertEquals(closed.getAccountName(), saved.getAccountName());
+        assertEquals(closed.getCloseTime(), saved.getCloseTime());
+        assertEquals(closed.getUpdateTime(), saved.getUpdateTime());
+    }
 }
