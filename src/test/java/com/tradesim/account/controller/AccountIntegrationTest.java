@@ -10,6 +10,8 @@ import com.tradesim.testing.IsolatedDatabaseTest;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -36,6 +38,7 @@ import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 
+import static com.tradesim.testing.TrustedOriginRequests.ORIGIN;
 import static org.junit.jupiter.api.Assertions.*;
 
 /**
@@ -215,7 +218,7 @@ class AccountIntegrationTest {
     /**
      * 构建真实 HTTP 请求。
      */
-    private HttpRequest buildRequest(
+    private HttpRequest.Builder requestBuilder(
             String method,
             String path,
             String body,
@@ -255,7 +258,7 @@ class AccountIntegrationTest {
             );
         }
 
-        return builder.build();
+        return builder;
     }
 
     /**
@@ -267,15 +270,92 @@ class AccountIntegrationTest {
             String body,
             String sessionCookie) throws Exception {
 
-        return client.send(
-                buildRequest(
-                        method,
-                        path,
-                        body,
-                        sessionCookie
-                ),
-                HttpResponse.BodyHandlers.ofString()
-        );
+        return client.send(buildRequest(method, path, body, sessionCookie), HttpResponse.BodyHandlers.ofString());
+    }
+
+    private HttpRequest buildRequest(String method, String path, String body, String sessionCookie) {
+        HttpRequest.Builder builder = requestBuilder(method, path, body, sessionCookie);
+        if (!"GET".equals(method)) {
+            builder.header("Origin", ORIGIN);
+        }
+        return builder.build();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "", "null", "https://example.invalid", "http://localhost:5174",
+            "http://localhost:5173/", "http://localhost:5173, http://localhost:5173"
+    })
+    void rejectsUntrustedOriginWithoutChangingAccount(String origin) throws Exception {
+        assertResponse(send("POST", ACCOUNT_URL, VALID_BODY, cookie), 201, 0);
+        JsonNode before = assertResponse(send("GET", ACCOUNT_ME_URL, null, cookie), 200, 0);
+
+        HttpRequest.Builder rename = requestBuilder("PATCH", ACCOUNT_ME_URL,
+                "{\"accountName\":\"另一个名称\"}", cookie);
+        if (!origin.isEmpty()) {
+            rename.header("Origin", origin);
+        }
+        rename.header("X-Forwarded-Host", "localhost:5173");
+        assertCsrfRejected(rename);
+
+        assertEquals(before, assertResponse(send("GET", ACCOUNT_ME_URL, null, cookie), 200, 0));
+    }
+
+    @Test
+    void rejectsRepeatedOriginBeforeClosingAccount() throws Exception {
+        assertResponse(send("POST", ACCOUNT_URL, VALID_BODY, cookie), 201, 0);
+        JsonNode before = assertResponse(send("GET", ACCOUNT_ME_URL, null, cookie), 200, 0);
+
+        assertCsrfRejected(requestBuilder("POST", ACCOUNT_CLOSE_URL, null, cookie)
+                .header("Origin", ORIGIN).header("Origin", ORIGIN));
+
+        assertEquals(before, assertResponse(send("GET", ACCOUNT_ME_URL, null, cookie), 200, 0));
+    }
+
+    @Test
+    void rejectsUntrustedLoginRegistrationAndLogoutBeforeSessionOrBusinessChanges() throws Exception {
+        TestUser user = createUser();
+        String loginBody = jsonMapper.writeValueAsString(Map.of("username", user.username(), "password", PASSWORD));
+        assertCsrfRejected(requestBuilder("POST", "/api/v1/auth/login", loginBody, null));
+
+        String blockedUser = "csrf_" + UUID.randomUUID().toString().replace("-", "").substring(0, 14);
+        String registerBody = jsonMapper.writeValueAsString(Map.of("username", blockedUser, "password", PASSWORD));
+        try {
+            assertCsrfRejected(requestBuilder("POST", "/api/v1/users", registerBody, null));
+            assertNull(userMapper.findByUsername(blockedUser));
+        } finally {
+            jdbcTemplate.update("DELETE FROM sys_user WHERE BINARY username = ?", blockedUser);
+        }
+
+        assertCsrfRejected(requestBuilder("POST", "/api/v1/auth/logout", null, cookie));
+        assertResponse(send("GET", "/api/v1/users/me", null, cookie), 200, 0);
+    }
+
+    @Test
+    void checksOriginBeforeMvcRejectsRequestMediaType() throws Exception {
+        assertCsrfRejected(requestBuilder("POST", ACCOUNT_URL, VALID_BODY, cookie)
+                .setHeader("Content-Type", "text/plain"));
+        assertCsrfRejected(requestBuilder("PATCH", ACCOUNT_ME_URL, "accountName=%", cookie)
+                .setHeader("Content-Type", "application/x-www-form-urlencoded"));
+    }
+
+    @Test
+    void safeMethodsKeepNormalHandlingWithoutOrigin() throws Exception {
+        assertResponse(send("GET", ACCOUNT_ME_URL, null, cookie), 404, 2002);
+        for (String method : List.of("HEAD", "OPTIONS")) {
+            var request = requestBuilder("GET", "/api/v1/users/me", null, cookie)
+                    .method(method, HttpRequest.BodyPublishers.noBody()).build();
+            var response = client.send(request, HttpResponse.BodyHandlers.discarding());
+            assertEquals(200, response.statusCode());
+            assertTrue(response.headers().firstValue("Access-Control-Allow-Origin").isEmpty());
+        }
+    }
+
+    private void assertCsrfRejected(HttpRequest.Builder request) throws Exception {
+        var response = client.send(request.build(), HttpResponse.BodyHandlers.ofString());
+        assertResponse(response, 403, 1008);
+        assertTrue(response.headers().allValues("Set-Cookie").isEmpty());
+        assertTrue(response.headers().allValues("Access-Control-Allow-Origin").isEmpty());
     }
 
     /**

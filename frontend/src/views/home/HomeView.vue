@@ -1,7 +1,15 @@
 <script setup>
 import { useAuth } from '../../composables/useAuth'
+import { useAccount } from '../../composables/useAccount'
 
 const { currentUser } = useAuth()
+const { state, queryError, reload } = useAccount()
+
+const accountActions = {
+  notOpened: '申请开户',
+  active: '账户管理',
+  closed: '查看历史账户'
+}
 </script>
 
 <template>
@@ -58,25 +66,20 @@ const { currentUser } = useAuth()
     </div>
 
     <section class="surface account-panel">
-      <div class="panel-heading">
-        <h2>模拟证券账户</h2>
-        <el-tag type="info" effect="plain">尚未开放</el-tag>
-      </div>
-
-      <div class="account-empty">
-        <div class="empty-symbol">+</div>
-
-        <h2>证券开户功能尚未开放</h2>
-
-        <p>
-          平台用户认证已开放。
-          模拟证券开户、初始虚拟资金及资产管理将在后续版本提供。
+      <h2>模拟证券账户</h2>
+      <p v-if="state === 'loading'" class="muted" role="status">正在查询证券账户…</p>
+      <template v-else-if="state === 'error'">
+        <p class="muted" role="alert">查询证券账户失败。{{ queryError }}</p>
+        <el-button type="primary" @click="reload">重新查询</el-button>
+      </template>
+      <template v-else>
+        <p class="muted">
+          {{ state === 'notOpened' ? '尚未开立' : state === 'active' ? '账户正常' : '账户已销户' }}
         </p>
-
-        <el-button type="primary" disabled>
-          申请模拟开户
-        </el-button>
-      </div>
+        <RouterLink v-slot="{ href, navigate }" :to="{ name: 'account' }" custom>
+          <el-button tag="a" :href="href" type="primary" @click="navigate">{{ accountActions[state] }}</el-button>
+        </RouterLink>
+      </template>
     </section>
 
     <section class="surface quick-panel">
@@ -147,40 +150,9 @@ const { currentUser } = useAuth()
   padding: 24px;
 }
 
-.panel-heading {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-}
-
-.account-empty {
-  text-align: center;
-  padding: 36px 20px 44px;
-}
-
-.empty-symbol {
-  display: grid;
-  place-items: center;
-  margin: 0 auto 20px;
-  width: 54px;
-  height: 54px;
-  border-radius: 16px;
-  background: #eaf0fc;
-  color: #3973ed;
-  font-size: 32px;
-  font-weight: 400;
-}
-
-.account-empty h2 {
-  font-size: 20px;
-}
-
-.account-empty p {
-  color: #8491a3;
-  line-height: 1.8;
-  font-size: 14px;
-  margin: 12px auto 24px;
-  max-width: 460px;
+.account-panel p {
+  margin: 14px 0 18px;
+  line-height: 1.7;
 }
 
 .quick-panel {

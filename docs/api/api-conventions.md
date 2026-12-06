@@ -1,6 +1,6 @@
 # TradeSim RESTful API 接口设计规范
 
-- 文档版本：1.2（v0.1.0 发布同步）
+- 文档版本：1.3（v0.3.0 Origin 校验）
 - 文档适用项目版本：v0.1.0–v0.3.0
 - API 主版本：v1
 - 更新日期：2026-12-06
@@ -61,7 +61,7 @@ HTTP 状态表达协议层面的处理结果，`Result.code` 表达应用层结�
 | 204 No Content | 无响应体成功；不能同时返回 Result；初期优先 200 + Result |
 | 400 Bad Request | JSON 无法解析、缺少字段、参数格式或值非法、业务输入不合法 |
 | 401 Unauthorized | 登录凭据错误、缺少/无效/过期认证凭证 |
-| 403 Forbidden | 身份已确认但账户停用或权限不足 |
+| 403 Forbidden | 账户停用、权限不足或写请求未通过 Origin 校验 |
 | 404 Not Found | 资源不存在；必要时也用于隐藏越权访问的资源是否存在 |
 | 405 Method Not Allowed | 路径存在但 HTTP 方法不支持 |
 | 409 Conflict | 用户名重复、账户重复创建、状态冲突、幂等键冲突、余额或可卖数量不足 |
@@ -70,7 +70,7 @@ HTTP 状态表达协议层面的处理结果，`Result.code` 表达应用层结�
 | 500 Internal Server Error | 未预期服务器异常 |
 | 503 Service Unavailable | 服务暂不可用；适用时返回 Retry-After |
 
-会话认证的 401 使用应用自定义 `WWW-Authenticate: Session realm="TradeSim"`（非标准注册认证方案，仅用于提示客户端调用登录接口）；不发送 Bearer challenge。401 表示登录凭据错误或没有有效身份，403 表示已确认身份但账户停用或权限不足。登录凭据错误的响应体统一。公开部署前仍需评估用户名枚举和认证耗时差异。网关、反向代理等基础设施产生的错误可能不具备 Result 格式，客户端需容错。
+会话认证的 401 使用应用自定义 `WWW-Authenticate: Session realm="TradeSim"`（非标准注册认证方案，仅用于提示客户端调用登录接口）；不发送 Bearer challenge。401 表示登录凭据错误或没有有效身份，403 表示账户停用、权限不足或写请求未通过 Origin 校验。登录凭据错误的响应体统一。公开部署前仍需评估用户名枚举和认证耗时差异。网关、反向代理等基础设施产生的错误可能不具备 Result 格式，客户端需容错。
 
 ### 3.1 统一 JSON 响应（统一形态）
 
@@ -100,7 +100,7 @@ HTTP 状态表达协议层面的处理结果，`Result.code` 表达应用层结�
 | 1005 | 403 | 用户已停用 |
 | 1006 | 401 | 未提供登录凭证（无 JSESSIONID 或空值） |
 | 1007 | 401 | 登录凭证无效或过期（有非空 JSESSIONID，但无有效已认证会话或用户不存在） |
-| 1008 | 403 | 权限不足 |
+| 1008 | 403 | 权限不足（包括写请求未通过 Origin 校验） |
 | 1009 | 404 | 资源不存在 |
 | 1010 | 405 | 请求方法不支持 |
 | 1011 | 415 | 请求媒体类型不支持 |
@@ -153,9 +153,15 @@ Cookie: JSESSIONID=<opaque-session-id>
 
 Cookie 约定：HttpOnly；SameSite=Lax 作为同站开发初始方案；Path=/（当前根 context）；正式 HTTPS 必须 Secure，开发环境 localhost HTTP 不强制 Secure；不设置 Domain（host-only）。登录、退出、当前用户所有应用响应均采用 `Cache-Control: no-store`；U001 已验收契约不变。不得在 URL、日志、公开仓库或 JSON 响应中泄露真实 JSESSIONID、密码、哈希。Session Cookie 通过 HTTP 响应头设置。
 
-Cookie 会自动携带，HttpOnly 与 SameSite 仅提供基础防护。v0.3.0 模拟证券账户写接口的 CSRF 防护按批准延期，限本机回环与隔离开发，自动化验收使用 trade_sim_test。公开部署或开放跨 Origin 浏览器联调前须落实 CSRF、防暴力尝试及相应防护，并配置明确的跨 Origin 允许来源和凭证策略。后续资金和交易等依赖 Session 的写操作仍按其阶段落实 CSRF 防护。
+### 5.2 写请求 Origin 校验
 
-### 5.2 后续版本的认证路线
+v0.3.0 对 `/api/v1/**` 的非安全方法统一进行 CSRF Origin 校验，覆盖注册、登录、退出及模拟证券账户写操作。GET、HEAD、OPTIONS、TRACE 保持原有处理。请求必须携带且仅携带一个与服务端白名单精确匹配的 `Origin`。缺失、`null`、重复、合并值、异常格式及未列出的来源统一返回 HTTP 403、业务码 1008、消息「权限不足」、`data: null` 和 `Cache-Control: no-store`。拒绝发生在请求体处理和业务执行前，不创建 Session。
+
+`tradesim.csrf.trusted-origins` 默认是 `http://localhost:5173`。通过 `TRADESIM_CSRF_TRUSTED_ORIGINS` 设置逗号分隔的完整 HTTP(S) Origin（协议、主机及可选端口，不含路径、尾斜杠或通配符）。匹配区分协议、主机和端口，也不读取请求 Host 或转发头作为白名单来源。此配置不开放 CORS。
+
+浏览器通过同源前端及代理访问 API，由浏览器生成 Origin，代理原样转发。Apifox、Python 和 Java 等非浏览器客户端的写请求应显式发送可信 Origin。本地默认请求头为 `Origin: http://localhost:5173`，直接调用后端时也使用配置的可信来源。
+
+### 5.3 后续版本的认证路线
 
 依据 ADR-002，v0.2.0 优先完成前端基础建设与联调，继续复用 Cookie Session。JWT、Refresh Token、Redis 与复杂 RBAC 按需求评估。未来引入新的认证机制时，另行确定凭证、退出、撤销与 API 兼容性。
 

@@ -53,6 +53,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 
+import static com.tradesim.testing.TrustedOriginRequests.ORIGIN;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.doThrow;
 
@@ -217,6 +218,7 @@ class UserLoginIntegrationTest {
                 .timeout(Duration.ofSeconds(15))
                 .header("Content-Type", "application/json")
                 .header("Accept", "application/json")
+                .header("Origin", ORIGIN)
                 .POST(HttpRequest.BodyPublishers.ofString(json));
 
         if (cookie != null) {
@@ -654,6 +656,10 @@ class UserLoginIntegrationTest {
                         method,
                         HttpRequest.BodyPublishers.noBody()
                 );
+
+        if ("POST".equals(method)) {
+            builder.header("Origin", ORIGIN);
+        }
 
         if (cookie != null) {
             builder.header("Cookie", cookie);

@@ -1,6 +1,7 @@
 <script setup>
 import { computed } from 'vue'
 import { useRoute } from 'vue-router'
+import { safeDestination } from '../router/destination'
 
 const route = useRoute()
 
@@ -31,16 +32,12 @@ const forbidden = computed(
       </p>
 
       <RouterLink
-        :to="{
-          name: route.query.next === 'profile'
-            ? 'profile'
-            : 'home'
-        }"
+        :to="{ name: safeDestination(route.query.next) }"
       >
         <el-button type="primary">重新尝试</el-button>
       </RouterLink>
 
-      <RouterLink to="/login">
+      <RouterLink :to="{ name: 'login', query: { next: safeDestination(route.query.next) } }">
         <el-button>返回登录</el-button>
       </RouterLink>
     </section>

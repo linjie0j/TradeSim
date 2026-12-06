@@ -3,77 +3,64 @@ import { getCurrentUser } from '../api/user'
 
 const currentUser = ref(null)
 const sessionIssue = ref('')
+const identityVersion = ref(0)
 
 let pending = null
-let generation = 0
 
-// 合并同时发起的身份验证请求
+// 清除前端内存中的用户信息，不直接操作 Cookie。
+function clearUser(reason = '') {
+  pending = null
+  currentUser.value = null
+  identityVersion.value++
+  sessionIssue.value = reason
+}
+
+function handleSessionError(error) {
+  let reason
+  if (error.status === 401 && error.code === 1006) reason = 'required'
+  if (error.status === 401 && error.code === 1007) reason = 'expired'
+  if (error.status === 403 && error.code === 1005) reason = 'disabled'
+  if (!reason) return false
+
+  clearUser(reason)
+  return true
+}
+
+// 合并同时发起的身份验证请求。
 async function refreshUser() {
   if (pending) return pending
 
-  const version = generation
-
+  const version = identityVersion.value
   pending = (async () => {
     try {
       const user = await getCurrentUser()
+      if (version !== identityVersion.value) return null
 
-      if (version !== generation) return null
-
-      if (!user || typeof user.id !== 'string'
-          || typeof user.username !== 'string') {
+      if (!user || typeof user.id !== 'string' || typeof user.username !== 'string') {
         throw new Error('用户信息响应格式异常')
       }
 
       currentUser.value = user
       sessionIssue.value = ''
-
       return user
     } catch (error) {
-      if (version !== generation) return null
-
-      // 账户停用
-      if (error.code === 1005) {
-        currentUser.value = null
-        sessionIssue.value = 'disabled'
-        return null
-      }
-
-      // 未登录或 Session 已失效
-      if (error.status === 401
-          || error.code === 1006
-          || error.code === 1007) {
-        currentUser.value = null
-        sessionIssue.value =
-          error.code === 1007 ? 'expired' : 'required'
-
-        return null
-      }
-
-      // 网络异常不等于会话失效
+      if (version !== identityVersion.value || handleSessionError(error)) return null
       throw error
     } finally {
-      if (version === generation) {
-        pending = null
-      }
+      if (version === identityVersion.value) pending = null
     }
   })()
 
   return pending
 }
 
-// 清除前端内存中的用户信息，不直接操作 Cookie
-function clearUser() {
-  generation++
-  pending = null
-  currentUser.value = null
-  sessionIssue.value = ''
-}
-
 export function useAuth() {
   return {
     currentUser: readonly(currentUser),
     sessionIssue: readonly(sessionIssue),
+    identityVersion: readonly(identityVersion),
     refreshUser,
-    clearUser
+    clearUser,
+    handleSessionError
   }
 }

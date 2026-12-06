@@ -3,7 +3,7 @@
   "info": {
     "title": "TradeSim 模拟证券账户 API",
     "version": "0.3.0",
-    "description": "A001–A004 共用 Cookie-only 的 JSESSIONID，Session 空闲超时 30 分钟。v0.3.0 的 CSRF 防护按批准延期，仅用于本机回环隔离联调与测试，公开部署前须落实防护。"
+    "description": "A001–A004 共用 Cookie-only 的 JSESSIONID，Session 空闲超时 30 分钟。A001、A003、A004 须发送单个可信 Origin，校验失败返回 403/1008。"
   },
   "servers": [
     {
@@ -46,7 +46,7 @@
             "$ref": "#/components/responses/Unauthorized"
           },
           "403": {
-            "$ref": "#/components/responses/UserDisabled"
+            "$ref": "#/components/responses/WriteForbidden"
           },
           "409": {
             "$ref": "#/components/responses/AccountExists"
@@ -60,7 +60,12 @@
           "503": {
             "$ref": "#/components/responses/Unavailable"
           }
-        }
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/TrustedOrigin"
+          }
+        ]
       }
     },
     "/api/v1/accounts/me": {
@@ -136,7 +141,7 @@
             "$ref": "#/components/responses/Unauthorized"
           },
           "403": {
-            "$ref": "#/components/responses/UserDisabled"
+            "$ref": "#/components/responses/WriteForbidden"
           },
           "404": {
             "$ref": "#/components/responses/AccountNotFound"
@@ -153,7 +158,12 @@
           "503": {
             "$ref": "#/components/responses/Unavailable"
           }
-        }
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/TrustedOrigin"
+          }
+        ]
       }
     },
     "/api/v1/accounts/me/close": {
@@ -169,7 +179,7 @@
             "$ref": "#/components/responses/Unauthorized"
           },
           "403": {
-            "$ref": "#/components/responses/UserDisabled"
+            "$ref": "#/components/responses/WriteForbidden"
           },
           "404": {
             "$ref": "#/components/responses/AccountNotFound"
@@ -180,7 +190,12 @@
           "503": {
             "$ref": "#/components/responses/Unavailable"
           }
-        }
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/TrustedOrigin"
+          }
+        ]
       }
     }
   },
@@ -889,6 +904,85 @@
               "data": null
             }
           }
+        }
+      },
+      "WriteForbidden": {
+        "description": "用户已停用，或写请求未通过 Origin 校验",
+        "headers": {
+          "Cache-Control": {
+            "required": true,
+            "description": "禁止缓存",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "no-store"
+              ]
+            }
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "type": "object",
+              "required": [
+                "code",
+                "message",
+                "data"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "code": {
+                  "type": "integer",
+                  "enum": [
+                    1005,
+                    1008
+                  ]
+                },
+                "message": {
+                  "type": "string",
+                  "enum": [
+                    "用户已停用",
+                    "权限不足"
+                  ]
+                },
+                "data": {
+                  "type": "object",
+                  "nullable": true,
+                  "enum": [
+                    null
+                  ]
+                }
+              }
+            },
+            "examples": {
+              "code1005": {
+                "value": {
+                  "code": 1005,
+                  "message": "用户已停用",
+                  "data": null
+                }
+              },
+              "code1008": {
+                "value": {
+                  "code": 1008,
+                  "message": "权限不足",
+                  "data": null
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "parameters": {
+      "TrustedOrigin": {
+        "name": "Origin",
+        "in": "header",
+        "required": true,
+        "description": "单个可信 Origin。浏览器自动发送，Apifox 等直接调用客户端需显式发送。默认值示例见下方，可通过 TRADESIM_CSRF_TRUSTED_ORIGINS 配置。",
+        "schema": {
+          "type": "string",
+          "example": "http://localhost:5173"
         }
       }
     }

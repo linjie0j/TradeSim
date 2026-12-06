@@ -1,5 +1,6 @@
 import { createRouter, createWebHistory } from 'vue-router'
 import { useAuth } from '../composables/useAuth'
+import { safeDestination } from './destination'
 
 const router = createRouter({
   history: createWebHistory(),
@@ -24,6 +25,14 @@ const router = createRouter({
           component: () => import('../views/home/HomeView.vue'),
           meta: {
             title: '首页概览'
+          }
+        },
+        {
+          path: 'account',
+          name: 'account',
+          component: () => import('../views/account/AccountView.vue'),
+          meta: {
+            title: '模拟证券账户'
           }
         },
         {
@@ -72,11 +81,6 @@ const router = createRouter({
     }
   ]
 })
-
-// 仅允许跳转到已经实现的受保护页面
-function safeDestination(value) {
-  return value === 'profile' ? 'profile' : 'home'
-}
 
 router.beforeEach(async to => {
   if (!to.meta.requiresAuth && !to.meta.guestOnly) {

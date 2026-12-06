@@ -3,6 +3,7 @@ import {
   ref,
   computed,
   provide,
+  watch,
   onMounted,
   onUnmounted
 } from 'vue'
@@ -12,6 +13,7 @@ import { ElMessage } from 'element-plus'
 
 import { logout } from '../api/auth'
 import { useAuth } from '../composables/useAuth'
+import { safeDestination } from '../router/destination'
 
 const router = useRouter()
 const route = useRoute()
@@ -19,6 +21,7 @@ const route = useRoute()
 const {
   currentUser,
   sessionIssue,
+  identityVersion,
   refreshUser,
   clearUser
 } = useAuth()
@@ -44,7 +47,6 @@ const businessMenus = [
   { name: '模拟交易', mark: '交易' },
   { name: '交易委托', mark: '委托' },
   { name: '证券持仓', mark: '持仓' },
-  { name: '模拟证券账户', mark: '账户' },
   { name: '资金管理', mark: '资金' }
 ]
 
@@ -86,6 +88,17 @@ async function confirmLogout() {
   }
 }
 
+// 账户 API 与标签页验证共用身份失效后的跳转。
+watch(currentUser, (user, previousUser) => {
+  const reason = sessionIssue.value
+  if (user || !previousUser || !reason || !route.meta.requiresAuth) return
+
+  router.replace({
+    name: 'login',
+    query: { reason, next: safeDestination(route.name) }
+  })
+})
+
 // 用户重新进入浏览器标签页时验证身份
 async function verifySession() {
   if (checking.value
@@ -95,22 +108,7 @@ async function verifySession() {
   checking.value = true
 
   try {
-    const user = await refreshUser()
-
-    if (!user) {
-      const reason = sessionIssue.value || 'expired'
-
-      await router.replace({
-        name: 'login',
-        query: {
-          reason,
-          next: route.name === 'profile' ? 'profile' : 'home'
-        }
-      })
-
-      return
-    }
-
+    await refreshUser()
     verifyError.value = ''
   } catch (error) {
     // 验证异常时暂时隐藏受保护内容
@@ -164,6 +162,11 @@ onUnmounted(() => {
 
         <div class="nav-heading">证券业务</div>
 
+        <RouterLink class="nav-item" :to="{ name: 'account' }">
+          <span class="nav-mark">账</span>
+          <span>模拟证券账户</span>
+        </RouterLink>
+
         <button
           v-for="item in businessMenus"
           :key="item.name"
@@ -189,7 +192,7 @@ onUnmounted(() => {
       </nav>
 
       <div class="sidebar-footer">
-        <div class="version-label">TradeSim v0.2.0</div>
+        <div class="version-label">TradeSim v0.3.0</div>
         <div>证券模拟交易平台</div>
       </div>
     </aside>
@@ -235,7 +238,7 @@ onUnmounted(() => {
           </el-button>
         </section>
 
-        <RouterView v-else />
+        <RouterView v-else-if="currentUser" :key="identityVersion + ':' + currentUser.id" />
       </main>
 
       <footer class="workspace-footer">

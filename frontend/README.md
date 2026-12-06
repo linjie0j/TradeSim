@@ -1,6 +1,6 @@
 # TradeSim 前端
 
-TradeSim v0.2.0 的 Vue 3 前端，用于证券模拟交易系统的用户登录、注册和工作台联调。
+TradeSim v0.3.0 的 Vue 3 前端，提供用户注册、登录、工作台及模拟证券账户管理。
 
 ## 环境与运行
 
@@ -13,7 +13,7 @@ npm ci
 npm run dev
 ```
 
-浏览器访问 http://localhost:5173。Vite 将同源的 `/api` 请求转发至本地后端，API 继续使用 `/api/v1`。执行 `npm run build` 可将静态文件构建至 `dist/`。
+浏览器访问 http://localhost:5173。Vite 将同源的 `/api` 请求转发至本地后端，API 继续使用 `/api/v1`。执行 `npm run build` 可将静态文件构建至 `dist/`。Vite 转发浏览器原始 Origin。浏览器写操作验收时，将 `TRADESIM_VITE_API_TARGET` 指向已确认连接 `trade_sim_test` 的专用回环后端。
 
 ## 认证与页面
 
@@ -24,10 +24,11 @@ npm run dev
 | `/login` | 登录 |
 | `/register` | 注册 |
 | `/home` | 首页与工作台 |
+| `/account` | 模拟证券账户，支持开户、查询、改名、销户和历史查看 |
 | `/profile` | 只读个人中心与退出入口 |
 | `/unavailable` | 身份验证异常提示 |
 
-证券账户、行情、资金、委托和持仓等业务目前尚未开放，下一阶段为 v0.3.0 模拟证券账户。
+首页根据本人账户状态提供开户、管理或查看历史账户入口。查询失败可重试。行情、资金、委托和持仓入口仍处于禁用状态。
 
 ## 目录
 
@@ -38,4 +39,4 @@ npm run dev
 
 ## 公开部署
 
-Vite Proxy 服务于本地开发。公开部署需提供前端路由回退和 API 转发，配置 HTTPS、Secure Cookie、明确的 CORS 凭证规则、登录限流和最小权限数据库账户。接入依赖 Session 的业务写操作前，须落实相应 CSRF 防护。详见[项目安全待办](../README.md#十一公开部署前的安全待办)。
+Vite Proxy 服务于本地开发。公开部署需提供前端路由回退和 API 转发，配置 HTTPS、Secure Cookie、明确的 CORS 凭证规则、登录限流和最小权限数据库账户。按正式前端地址配置后端 Origin 白名单。详见[项目安全待办](../README.md#十一公开部署前的安全待办)。

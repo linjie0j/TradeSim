@@ -6,6 +6,7 @@ import { ElMessage } from 'element-plus'
 import AuthLayout from '../../layouts/AuthLayout.vue'
 import { login } from '../../api/auth'
 import { useAuth } from '../../composables/useAuth'
+import { safeDestination } from '../../router/destination'
 
 const router = useRouter()
 const route = useRoute()
@@ -81,9 +82,7 @@ async function handleLogin() {
     ElMessage.success('登录成功')
 
     await router.replace({
-      name: route.query.next === 'profile'
-        ? 'profile'
-        : 'home'
+      name: safeDestination(route.query.next)
     })
   } catch (error) {
     errorMessage.value = error.message || '登录失败'

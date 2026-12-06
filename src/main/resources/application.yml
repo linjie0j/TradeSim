@@ -1,3 +1,7 @@
+tradesim:
+  csrf:
+    trusted-origins: "${TRADESIM_CSRF_TRUSTED_ORIGINS:http://localhost:5173}"
+
 spring:
   application:
     name: tradesim

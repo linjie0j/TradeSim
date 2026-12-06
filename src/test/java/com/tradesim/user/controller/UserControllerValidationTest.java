@@ -16,7 +16,7 @@ import org.springframework.test.web.servlet.MockMvc;
 
 import static org.mockito.Mockito.verifyNoInteractions;
 
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static com.tradesim.testing.TrustedOriginRequests.trustedPost;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 import com.tradesim.user.dto.RegisterRequest;
@@ -61,7 +61,7 @@ class UserControllerValidationTest {
     void shouldRejectBlankUsername() throws Exception {
 
         mockMvc.perform(
-                        post(REGISTER_URL)
+                        trustedPost(REGISTER_URL)
                                 .contentType(MediaType.APPLICATION_JSON)
                                 .content("""
                                 {
@@ -86,7 +86,7 @@ class UserControllerValidationTest {
     void shouldRejectBlankPassword() throws Exception {
 
         mockMvc.perform(
-                        post(REGISTER_URL)
+                        trustedPost(REGISTER_URL)
                                 .contentType(MediaType.APPLICATION_JSON)
                                 .content("""
                                 {
@@ -108,7 +108,7 @@ class UserControllerValidationTest {
     void shouldRejectNullUsername() throws Exception {
 
         mockMvc.perform(
-                        post(REGISTER_URL)
+                        trustedPost(REGISTER_URL)
                                 .contentType(MediaType.APPLICATION_JSON)
                                 .content("""
                             {
@@ -128,7 +128,7 @@ class UserControllerValidationTest {
     void shouldRejectWhitespaceOnlyUsername() throws Exception {
 
         mockMvc.perform(
-                        post(REGISTER_URL)
+                        trustedPost(REGISTER_URL)
                                 .contentType(MediaType.APPLICATION_JSON)
                                 .content("""
                             {
@@ -148,7 +148,7 @@ class UserControllerValidationTest {
     void shouldRejectNullPassword() throws Exception {
 
         mockMvc.perform(
-                        post(REGISTER_URL)
+                        trustedPost(REGISTER_URL)
                                 .contentType(MediaType.APPLICATION_JSON)
                                 .content("""
                             {
@@ -168,7 +168,7 @@ class UserControllerValidationTest {
     void shouldRejectWhitespaceOnlyPassword() throws Exception {
 
         mockMvc.perform(
-                        post(REGISTER_URL)
+                        trustedPost(REGISTER_URL)
                                 .contentType(MediaType.APPLICATION_JSON)
                                 .content("""
                             {
@@ -198,7 +198,7 @@ class UserControllerValidationTest {
         String rawPassword = " Test1234 ";
 
         mockMvc.perform(
-                        post(REGISTER_URL)
+                        trustedPost(REGISTER_URL)
                                 .contentType(MediaType.APPLICATION_JSON)
                                 .content("""
                             {

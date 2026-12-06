@@ -8,7 +8,7 @@ export default defineConfig({
     strictPort: true,
     proxy: {
       '/api': {
-        target: 'http://localhost:8080',
+        target: process.env.TRADESIM_VITE_API_TARGET || 'http://localhost:8080',
         changeOrigin: false
       }
     }

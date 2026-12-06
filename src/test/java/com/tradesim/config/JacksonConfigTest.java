@@ -26,7 +26,7 @@ import static org.hamcrest.Matchers.nullValue;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.doThrow;
 
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static com.tradesim.testing.TrustedOriginRequests.trustedPost;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -82,7 +82,7 @@ class JacksonConfigTest {
     void shouldAcceptNormalStringFields() throws Exception {
 
         mockMvc.perform(
-                        post(REGISTER_URL)
+                        trustedPost(REGISTER_URL)
                                 .contentType(MediaType.APPLICATION_JSON)
                                 .content("""
                                 {
@@ -256,7 +256,7 @@ class JacksonConfigTest {
     void shouldRejectEmptyRequestBody() throws Exception {
 
         ResultActions actions = mockMvc.perform(
-                post(REGISTER_URL)
+                trustedPost(REGISTER_URL)
                         .contentType(MediaType.APPLICATION_JSON)
         );
 
@@ -276,7 +276,7 @@ class JacksonConfigTest {
             String message) throws Exception {
 
         ResultActions actions = mockMvc.perform(
-                post(REGISTER_URL)
+                trustedPost(REGISTER_URL)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(json)
         );
