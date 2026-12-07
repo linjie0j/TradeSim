@@ -31,6 +31,14 @@ mybatis:
     # 避免用户密码哈希等敏感数据库参数被记录。
     log-impl: org.apache.ibatis.logging.nologging.NoLoggingImpl
 
+    # PageHelper 分页配置
+pagehelper:
+  helperDialect: mysql
+  reasonable: false
+  pageSizeZero: false
+  supportMethodsArguments: false
+  asyncCount: false
+
 # Servlet Session 会话管理配置
 server:
   servlet:

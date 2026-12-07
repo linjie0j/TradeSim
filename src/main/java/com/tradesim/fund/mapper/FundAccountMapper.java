@@ -7,18 +7,18 @@ import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Options;
 import org.apache.ibatis.annotations.Param;
 import org.apache.ibatis.annotations.Select;
+import org.apache.ibatis.annotations.Update;
+
+import java.math.BigDecimal;
 
 /**
  * 模拟资金账户持久层。
- * 负责资金账户的创建、查询及加锁查询。
  */
 @Mapper
 public interface FundAccountMapper {
 
     /**
      * 创建模拟资金账户。
-     *
-     * @return INSERT影响行数
      */
     @Insert("""
         INSERT INTO fund_account
@@ -38,9 +38,7 @@ public interface FundAccountMapper {
 
 
     /**
-     * 根据证券账户ID查询资金账户。
-     *
-     * 用于普通资金余额查询，不主动加行锁。
+     * 普通查询资金账户。
      */
     @Select("""
         SELECT
@@ -58,10 +56,8 @@ public interface FundAccountMapper {
 
 
     /**
-     * 通过当前读查询并锁定资金账户。
-     *
-     * 必须在事务内调用。
-     * 调用前必须先锁定对应的证券账户。
+     * 当前读并锁定资金账户。
+     * 必须先锁定对应的证券账户。
      */
     @Select("""
         SELECT
@@ -80,5 +76,47 @@ public interface FundAccountMapper {
     )
     FundAccount findByAccountIdForUpdate(
             @Param("accountId") Long accountId
+    );
+
+
+    /**
+     * 模拟资金转入。
+     *
+     * 转入后资金总额不得超过10亿元。
+     * amount必须为正数。
+     */
+    @Update("""
+        UPDATE fund_account
+        SET available_balance =
+                available_balance + #{amount}
+        WHERE account_id = #{accountId}
+          AND #{amount} > 0.00
+          AND available_balance
+                + frozen_balance
+                + #{amount} <= 1000000000.00
+        """)
+    int deposit(
+            @Param("accountId") Long accountId,
+            @Param("amount") BigDecimal amount
+    );
+
+
+    /**
+     * 模拟资金转出。
+     *
+     * 可用余额必须足以支付转出金额。
+     * amount必须为正数。
+     */
+    @Update("""
+        UPDATE fund_account
+        SET available_balance =
+                available_balance - #{amount}
+        WHERE account_id = #{accountId}
+          AND #{amount} > 0.00
+          AND available_balance >= #{amount}
+        """)
+    int withdraw(
+            @Param("accountId") Long accountId,
+            @Param("amount") BigDecimal amount
     );
 }

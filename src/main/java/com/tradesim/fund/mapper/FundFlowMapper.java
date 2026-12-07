@@ -5,11 +5,16 @@ import com.tradesim.fund.entity.FundFlow;
 import org.apache.ibatis.annotations.Insert;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Options;
+import org.apache.ibatis.annotations.Param;
+import org.apache.ibatis.annotations.Select;
+
+import java.util.List;
 
 /**
  * 模拟资金流水持久层。
  *
- * 本批次仅负责写入INIT初始化资金流水。
+ * 支持INIT、DEPOSIT、WITHDRAW流水写入、
+ * 持久化幂等查询及本人流水列表查询。
  */
 @Mapper
 public interface FundFlowMapper {
@@ -17,10 +22,7 @@ public interface FundFlowMapper {
     /**
      * 写入资金变动流水。
      *
-     * 插入成功后，将数据库生成的主键
-     * 回填至FundFlow实体的id属性。
-     *
-     * @return INSERT影响行数
+     * 插入成功后回填数据库自增主键。
      */
     @Insert("""
         INSERT INTO fund_flow
@@ -47,4 +49,85 @@ public interface FundFlowMapper {
             keyProperty = "id"
     )
     int insert(FundFlow flow);
+
+
+    /**
+     * 根据幂等作用域查询历史成功流水。
+     *
+     * 调用前应已取得对应证券账户及资金账户锁。
+     */
+    @Select("""
+        SELECT
+            id,
+            account_id,
+            flow_type,
+            amount,
+            balance_before,
+            balance_after,
+            request_id,
+            create_time
+        FROM fund_flow
+        WHERE account_id = #{accountId}
+          AND flow_type = #{flowType}
+          AND request_id = #{requestId}
+        """)
+    @Options(
+            useCache = false,
+            flushCache = Options.FlushCachePolicy.TRUE
+    )
+    FundFlow findByRequestId(
+            @Param("accountId") Long accountId,
+            @Param("flowType") String flowType,
+            @Param("requestId") String requestId
+    );
+
+
+    /**
+     * 查询实际持久化的资金流水。
+     *
+     * 同时限制账户ID和流水ID。
+     */
+    @Select("""
+        SELECT
+            id,
+            account_id,
+            flow_type,
+            amount,
+            balance_before,
+            balance_after,
+            request_id,
+            create_time
+        FROM fund_flow
+        WHERE account_id = #{accountId}
+          AND id = #{id}
+        """)
+    FundFlow findById(
+            @Param("accountId") Long accountId,
+            @Param("id") Long id
+    );
+
+
+    /**
+     * 查询指定账户的资金流水列表。
+     *
+     * 按流水ID倒序排列。
+     * 分页由Service层调用PageHelper实现。
+     */
+    @Select("""
+        SELECT
+            id,
+            account_id,
+            flow_type,
+            amount,
+            balance_before,
+            balance_after,
+            request_id,
+            create_time
+        FROM fund_flow
+        WHERE account_id = #{accountId}
+        ORDER BY id DESC
+        """)
+    List<FundFlow> findByAccountId(
+            @Param("accountId") Long accountId
+    );
 }

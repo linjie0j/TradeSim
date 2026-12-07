@@ -26,9 +26,17 @@ public enum ErrorCode {
     FUND_ACCOUNT_NOT_INITIALIZED(
             2004, 409, "资金账户尚未初始化"
     ),
-
+    INSUFFICIENT_BALANCE(
+            2005, 409, "可用资金不足"
+    ),
+    IDEMPOTENCY_CONFLICT(
+            2006, 409, "幂等请求内容不一致"
+    ),
     ACCOUNT_HAS_FUNDS(
             2007, 409, "账户存在资金，无法销户"
+    ),
+    FUND_BALANCE_LIMIT_EXCEEDED(
+            2008, 409, "资金余额超过上限"
     ),
 
     // 用户与权限相关错误
