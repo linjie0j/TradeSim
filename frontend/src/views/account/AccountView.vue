@@ -1,15 +1,45 @@
 <script setup>
-import { ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { closeAccount, openAccount, updateAccountName } from '../../api/account'
 import { useAccount } from '../../composables/useAccount'
+import { useFund } from '../../composables/useFund'
 
 const { state, account, queryError, notice, submitting, reload, submit } = useAccount()
+const {
+  state: fundState, account: fundAccount, balances, pending, queryError: fundError,
+  load: loadFunds, closeWithFundCheck
+} = useFund({ includeFlows: false })
+
+const closeHint = computed(() => {
+  if (fundState.value === 'loading') return '正在核对销户所需的资金状态…'
+  if (fundState.value === 'error') return '无法核对资金状态。' + fundError.value
+  if (fundAccount.value?.id !== account.value?.id || !['active', 'uninitialized'].includes(fundState.value)) {
+    return '证券账户和资金状态暂不一致，请重新查询。'
+  }
+  if (pending.value.error) return pending.value.error
+  if (pending.value.busy || pending.value.operation) return '请先前往资金管理确认待处理的资金请求。'
+  if (balances.value && (balances.value.availableBalance !== '0.00' || balances.value.frozenBalance !== '0.00')) {
+    return '账户存在可用或冻结资金，请前往资金管理处理后再申请销户。'
+  }
+  return ''
+})
 
 const openName = ref('')
 const newName = ref('')
 const dialog = ref('')
 
+watch(() => account.value?.id, () => {
+  dialog.value = ''
+  newName.value = ''
+  if (account.value) openName.value = ''
+}, { flush: 'sync' })
+
+function refreshAccountAndFunds() {
+  return Promise.all([reload(), loadFunds()])
+}
+
 function showDialog(action) {
+  if (action === 'close' && closeHint.value) return
   notice.value = null
   newName.value = account.value.accountName
   dialog.value = action
@@ -22,18 +52,26 @@ function dismissDialog() {
   notice.value = null
 }
 
-function createAccount() {
-  return submit('notOpened', () => openAccount(openName.value), '已提交开户。')
+async function createAccount() {
+  if (await submit('notOpened', () => openAccount(openName.value), '已提交开户。')) await loadFunds()
 }
 
 async function confirmDialog(action) {
-  if (dialog.value !== action) return
+  if (!action || dialog.value !== action || submitting.value) return
 
   const rename = action === 'rename'
-  const operation = rename ? () => updateAccountName(newName.value) : closeAccount
+  if (!rename && closeHint.value) {
+    notice.value = { type: 'warning', text: closeHint.value }
+    return
+  }
+  const accountId = account.value.id
+  const operation = rename
+    ? () => updateAccountName(newName.value)
+    : () => closeWithFundCheck(accountId, closeAccount)
   const message = rename ? '账户名称已更新。' : '证券账户已销户。'
 
   if (await submit('active', operation, message)) dialog.value = ''
+  if (!rename) await loadFunds()
 }
 
 function formatTime(value) {
@@ -65,7 +103,7 @@ function formatTime(value) {
     <section v-else-if="state === 'error'" class="surface account-card">
       <h2>暂时无法查询证券账户</h2>
       <p class="muted" role="alert">{{ queryError }}</p>
-      <el-button type="primary" :disabled="submitting" @click="reload">重新查询</el-button>
+      <el-button type="primary" :disabled="submitting" @click="refreshAccountAndFunds">重新查询</el-button>
     </section>
 
     <section v-else-if="state === 'notOpened'" class="surface account-card">
@@ -104,9 +142,15 @@ function formatTime(value) {
 
       <div v-if="state === 'active'" class="account-actions">
         <el-button :disabled="submitting" @click="showDialog('rename')">修改账户名称</el-button>
-        <el-button type="danger" plain :disabled="submitting" @click="showDialog('close')">申请销户</el-button>
+        <el-button type="danger" plain :disabled="submitting || Boolean(closeHint)" @click="showDialog('close')">申请销户</el-button>
       </div>
-      <p v-else class="muted">已销户记录仅供查询。</p>
+      <p v-if="state === 'active' && closeHint" class="muted" role="status">{{ closeHint }}</p>
+      <p v-if="state === 'closed'" class="muted">已销户记录仅供查询。</p>
+      <div class="account-actions">
+        <RouterLink :to="{ name: 'funds' }">{{ state === 'closed' ? '查看历史资金' : '前往资金管理' }}</RouterLink>
+        <el-button v-if="state === 'active' && closeHint" text :disabled="submitting || fundState === 'loading'"
+                   @click="refreshAccountAndFunds">重新核对账户与资金</el-button>
+      </div>
     </section>
 
     <el-dialog
@@ -132,7 +176,10 @@ function formatTime(value) {
           <el-input v-model="newName" :disabled="submitting" />
         </el-form-item>
       </el-form>
-      <p v-else>销户后账户记录仍可查询，无法重新开户。确认申请销户吗？</p>
+      <template v-else>
+        <p>销户不可逆，销户后无法重新开户。历史账户与资金流水仍可查询。</p>
+        <RouterLink :to="{ name: 'funds' }">前往资金管理</RouterLink>
+      </template>
 
       <template #footer>
         <el-button :disabled="submitting" @click="dismissDialog">取消</el-button>

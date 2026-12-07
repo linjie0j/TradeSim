@@ -21,7 +21,8 @@ request.interceptors.response.use(
     const result = response.data
 
     // 检查后端统一响应结构
-    if (!result || typeof result.code !== 'number') {
+    if (!result || !Number.isInteger(result.code) || typeof result.message !== 'string'
+        || !Object.hasOwn(result, 'data') || (result.code === 0 && result.message !== 'success')) {
       return Promise.reject(
         createError('服务器响应格式异常', response.status)
       )
@@ -66,15 +67,17 @@ request.interceptors.response.use(
       504: '后端服务响应超时'
     }
 
-    return Promise.reject(
-      createError(
-        typeof data?.message === 'string'
-          ? data.message
-          : messages[status] || '请求失败',
-        status,
-        data?.code
-      )
+    const failure = createError(
+      typeof data?.message === 'string'
+        ? data.message
+        : messages[status] || '请求失败',
+      status,
+      data?.code
     )
+    // A proxy error or malformed response cannot prove that a write was rejected.
+    failure.businessResponse = Number.isInteger(data?.code) && data.code !== 0
+      && typeof data.message === 'string' && data.data === null
+    return Promise.reject(failure)
   }
 )
 

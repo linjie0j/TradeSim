@@ -46,8 +46,7 @@ const businessMenus = [
   { name: '我的自选', mark: '自选' },
   { name: '模拟交易', mark: '交易' },
   { name: '交易委托', mark: '委托' },
-  { name: '证券持仓', mark: '持仓' },
-  { name: '资金管理', mark: '资金' }
+  { name: '证券持仓', mark: '持仓' }
 ]
 
 function openLogout() {
@@ -167,6 +166,11 @@ onUnmounted(() => {
           <span>模拟证券账户</span>
         </RouterLink>
 
+        <RouterLink class="nav-item" :to="{ name: 'funds' }">
+          <span class="nav-mark">资</span>
+          <span>资金管理</span>
+        </RouterLink>
+
         <button
           v-for="item in businessMenus"
           :key="item.name"
@@ -192,7 +196,7 @@ onUnmounted(() => {
       </nav>
 
       <div class="sidebar-footer">
-        <div class="version-label">TradeSim v0.3.0</div>
+        <div class="version-label">TradeSim v0.4.0</div>
         <div>证券模拟交易平台</div>
       </div>
     </aside>

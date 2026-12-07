@@ -1,22 +1,37 @@
 import { onScopeDispose, ref, watch } from 'vue'
 import { getMyAccount } from '../api/account'
+import { isApiTime, isStringId } from '../utils/apiContract'
 import { useAuth } from './useAuth'
-
-const accountTime = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?\+08:00$/
 
 function isAccount(data) {
   return data
-    && typeof data.id === 'string' && /^[1-9]\d*$/.test(data.id)
+    && isStringId(data.id)
     && typeof data.accountName === 'string'
-    && typeof data.createTime === 'string' && accountTime.test(data.createTime)
-    && typeof data.updateTime === 'string' && accountTime.test(data.updateTime)
+    && isApiTime(data.createTime)
+    && isApiTime(data.updateTime)
     && (
       (data.status === 'ACTIVE' && data.closeTime === null)
-      || (data.status === 'CLOSED' && typeof data.closeTime === 'string' && accountTime.test(data.closeTime))
+      || (data.status === 'CLOSED' && isApiTime(data.closeTime))
     )
 }
 
+export async function queryMyAccount(assertCurrent) {
+  let data
+  try {
+    data = await getMyAccount()
+  } catch (error) {
+    assertCurrent()
+    if (error.businessResponse && error.status === 404 && error.code === 2002) return null
+    throw error
+  }
+
+  assertCurrent()
+  if (!isAccount(data)) throw new Error('服务器返回的账户信息格式异常。')
+  return data
+}
+
 function describeError(error) {
+  if (error.status === 409 && error.code === 2007) return '账户存在资金，无法销户。请前往资金管理处理。'
   if (error.status === 403 && error.code === 1008) return '权限或请求安全校验失败。'
   if (error.status === 400) return '参数错误。账户名称按服务端规则去除首尾空白后须为 1–30 个 UTF-16 代码单元，且不能包含 NUL 或非法 Unicode。'
   return error.message || '暂时无法处理账户请求。'
@@ -54,18 +69,15 @@ export function useAccount() {
 
     pending = (async () => {
       try {
-        const data = await getMyAccount()
+        const data = await queryMyAccount(() => {
+          if (version !== generation) throw new Error('账户查询已过期。')
+        })
         if (version !== generation) return
-        if (!isAccount(data)) throw new Error('服务器返回的账户信息格式异常。')
 
         account.value = data
-        state.value = data.status === 'ACTIVE' ? 'active' : 'closed'
+        state.value = data ? (data.status === 'ACTIVE' ? 'active' : 'closed') : 'notOpened'
       } catch (error) {
         if (version !== generation || handleSessionError(error)) return
-        if (error.status === 404 && error.code === 2002) {
-          state.value = 'notOpened'
-          return
-        }
 
         queryError.value = describeError(error)
         state.value = 'error'
@@ -102,7 +114,7 @@ export function useAccount() {
 
       const conflict = error.status === 409 && (error.code === 2001 || error.code === 2003)
       const missing = error.status === 404 && error.code === 2002
-      const unconfirmed = !error.status || error.status === 408 || error.status >= 500
+      const unconfirmed = !error.prevented && (!error.status || error.status === 408 || error.status >= 500)
       const message = describeError(error)
 
       if (unconfirmed) {

@@ -1,14 +1,17 @@
 <script setup>
 import { useAuth } from '../../composables/useAuth'
-import { useAccount } from '../../composables/useAccount'
+import { useFund } from '../../composables/useFund'
+import { formatMoney } from '../../utils/money'
 
 const { currentUser } = useAuth()
-const { state, queryError, reload } = useAccount()
+const { state, account, balances, queryError, load } = useFund({ includeFlows: false, trackPending: false })
 
-const accountActions = {
-  notOpened: '申请开户',
-  active: '账户管理',
-  closed: '查看历史账户'
+const actions = {
+  notOpened: { text: '申请开户', route: 'account' },
+  uninitialized: { text: '初始化模拟资金', route: 'funds' },
+  active: { text: '管理模拟资金', route: 'funds' },
+  closed: { text: '查看历史资金', route: 'funds' },
+  closedUninitialized: { text: '查看历史资金', route: 'funds' }
 }
 </script>
 
@@ -66,19 +69,24 @@ const accountActions = {
     </div>
 
     <section class="surface account-panel">
-      <h2>模拟证券账户</h2>
-      <p v-if="state === 'loading'" class="muted" role="status">正在查询证券账户…</p>
+      <h2>模拟证券账户与资金</h2>
+      <p v-if="state === 'loading'" class="muted" role="status">正在查询账户与资金…</p>
       <template v-else-if="state === 'error'">
-        <p class="muted" role="alert">查询证券账户失败。{{ queryError }}</p>
-        <el-button type="primary" @click="reload">重新查询</el-button>
+        <p class="muted" role="alert">查询账户或资金失败。{{ queryError }}</p>
+        <el-button type="primary" @click="load()">重新查询</el-button>
+        <RouterLink class="account-link" :to="{ name: 'account' }">证券账户</RouterLink>
       </template>
       <template v-else>
-        <p class="muted">
-          {{ state === 'notOpened' ? '尚未开立' : state === 'active' ? '账户正常' : '账户已销户' }}
+        <p v-if="state === 'notOpened'" class="muted">尚未开立模拟证券账户。</p>
+        <p v-else-if="state === 'uninitialized'" class="muted">资金账户尚未初始化。</p>
+        <p v-else-if="state === 'closedUninitialized'" class="muted">账户已销户且从未初始化资金。</p>
+        <p v-else-if="balances" class="muted">
+          {{ state === 'closed' ? '历史可用资金' : '可用资金' }} {{ formatMoney(balances.availableBalance) }} 元
         </p>
-        <RouterLink v-slot="{ href, navigate }" :to="{ name: 'account' }" custom>
-          <el-button tag="a" :href="href" type="primary" @click="navigate">{{ accountActions[state] }}</el-button>
+        <RouterLink v-slot="{ href, navigate }" :to="{ name: actions[state].route }" custom>
+          <el-button tag="a" :href="href" type="primary" @click="navigate">{{ actions[state].text }}</el-button>
         </RouterLink>
+        <RouterLink v-if="account" class="account-link" :to="{ name: 'account' }">证券账户</RouterLink>
       </template>
     </section>
 
@@ -148,6 +156,10 @@ const accountActions = {
 
 .account-panel {
   padding: 24px;
+}
+
+.account-link {
+  margin-inline-start: 14px;
 }
 
 .account-panel p {

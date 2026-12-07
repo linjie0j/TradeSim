@@ -36,6 +36,14 @@ const router = createRouter({
           }
         },
         {
+          path: 'funds',
+          name: 'funds',
+          component: () => import('../views/fund/FundView.vue'),
+          meta: {
+            title: '资金管理'
+          }
+        },
+        {
           path: 'profile',
           name: 'profile',
           component: () => import('../views/user/ProfileView.vue'),

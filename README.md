@@ -4,7 +4,7 @@
 
 **TradeSim** 是一个基于 Java Spring Boot 开发的证券模拟交易系统，旨在模拟证券交易平台的核心业务流程，包括用户管理、模拟账户、证券行情、买卖委托、成交撮合、资金管理、持仓管理及交易结算等。
 
-项目在同一个 Git 仓库维护 Vue 3 前端和 Spring Boot 模块化单体后端。后端提供 RESTful API，MySQL 负责业务数据持久化。当前工作版本 v0.3.0 实现模拟证券账户的开户、查询、改名、销户及历史查看，并为 `/api/v1` 写请求提供公共 CSRF 防护。
+项目在同一个 Git 仓库维护 Vue 3 前端和 Spring Boot 模块化单体后端。后端提供 RESTful API，MySQL 负责业务数据持久化。当前工作版本 v0.4.0 提供模拟证券账户、资金初始化、转入转出及流水查询。`/api/v1` 写请求沿用公共 Origin 校验。
 
 本项目定位为个人 Java 后端工程实践项目，同时作为学习 Java 后端开发、数据库设计、事务管理、并发控制及业务系统架构的长期实践项目。
 
@@ -339,9 +339,15 @@ v0.1.0 用户模块本地综合验收共 84 项测试通过，失败、异常及
 - 首页根据本人账户查询结果提供开户、账户管理、历史账户和失败重试入口。
 - 公共 Origin 白名单覆盖 `/api/v1/**` 写请求。账户接口沿用现有 Session 认证。
 
+#### 模拟资金（v0.4.0）
+
+- 受保护路由 `/funds` 提供 100 万元模拟资金初始化、转入转出、余额及分页流水。已销户账户可查询历史资金和核对待确认请求。
+- 金额按十进制字符串传输，前端使用整数分校验。主动重试待确认请求时复用原 UUID、金额和操作类型。确认流水后，通过 F002 查询最新余额。
+- 后端在事务中更新余额及写入流水，使用账户行锁和联合唯一键控制并发。未初始化账户及可用和冻结余额均为零的已初始化账户可申请销户。
+
 ### 5.2 后续规划
 
-下一阶段为 **v0.4.0 资金管理**。
+下一阶段为 **v0.5.0 证券信息与行情**。
 
 | 版本 | 主要目标 |
 |---|---|
@@ -438,13 +444,15 @@ macOS / Linux：
 
 2026-12-06 本地 v0.3.0 验收通过。Maven `clean test` 通过 144 项，失败、错误和跳过均为 0。Python 隔离 HTTP 回归通过 112 项，报告成功生成且进程退出码为 0。前端生产构建成功，Chrome 完成 9 组隔离浏览器检查，包括账户生命周期、会话失效、停用、网络及数据库故障和 CSRF。验收结束后 `trade_sim_test` 用户与账户均为 0 行。
 
-发布前执行 `./mvnw clean verify`，Windows PowerShell 使用 `.\mvnw.cmd clean verify`。v0.3.0 后端打包产物位于 `target/tradesim-0.3.0.jar`。JDK 17 和 MySQL 8.0 的实际运行兼容性仍待单独验证。
+v0.4.0 本地验收通过前端生产构建、Maven 299 项、旧版 Python HTTP 112 项、资金 Python HTTP 15 项及 Chrome 27 个场景。详见 [v0.4.0 综合验收](docs/testing/v0.4.0-acceptance.md)。
+
+发布前执行 `./mvnw clean verify`，Windows PowerShell 使用 `.\mvnw.cmd clean verify`。打包后产物路径为 `target/tradesim-0.4.0.jar`。JDK 17 和 MySQL 8.0 实际运行兼容性仍待验证。
 
 ---
 
 ## 七、API 接口
 
-v0.3.0 前端继续使用 `/api/v1` 用户接口，并接入 [A001–A004 模拟证券账户接口](docs/api/v0.3.0-account-api.md)。非浏览器客户端的写请求需显式发送可信 Origin，默认为 `Origin: http://localhost:5173`。部署时可用 `TRADESIM_CSRF_TRUSTED_ORIGINS` 配置逗号分隔的可信来源。详见 [API 规范](docs/api/api-conventions.md#52-写请求-origin-校验)。登录通过 `Set-Cookie` 设置 `JSESSIONID`，响应 JSON 的 `data` 为 `null`。
+前端使用 `/api/v1` 用户接口、[A001–A004 模拟证券账户接口](docs/api/v0.3.0-account-api.md)及 [F001–F005 模拟资金接口](docs/api/v0.4.0-fund-api.md)。非浏览器客户端的写请求需显式发送可信 Origin，默认为 `Origin: http://localhost:5173`。部署时可用 `TRADESIM_CSRF_TRUSTED_ORIGINS` 配置逗号分隔的可信来源。详见 [API 规范](docs/api/api-conventions.md#52-写请求-origin-校验)。登录通过 `Set-Cookie` 设置 `JSESSIONID`，响应 JSON 的 `data` 为 `null`。
 
 | 方法 | 接口 | 功能 | 当前状态 |
 |---|---|---|---|
@@ -627,12 +635,13 @@ TradeSim 不仅是一个用户管理系统，最终目标是实现一个具有�
 
 ## 十一、公开部署前的安全待办
 
-v0.3.0 的 Origin 校验已覆盖现有写接口。公开部署前需要落实并验证以下措施。
+Origin 校验覆盖现有写接口。公开部署前需要落实并验证以下措施。
 
 - 配置实际前端的可信 Origin，并核对反向代理转发原始 Origin。
 - 跨 Origin 联调时，明确允许的来源和凭证策略。公开访问使用 HTTPS，并启用 `SESSION_COOKIE_SECURE=true`，验证反向代理下的 Cookie 行为。
 - 增加登录频率限制，评估用户名枚举与认证耗时差异。
 - 为应用配置最小权限数据库账号，明确会话生命周期、应用重启后的重新登录以及多实例部署时的会话管理。
+- 验证目标 MySQL 的二进制日志配置及资金事务运行条件。
 
 ## 十二、项目声明
 
@@ -648,4 +657,4 @@ TradeSim 是个人学习与工程实践项目，主要用于探索 Java 后端�
 
 **Author:** HeHe
 
-**Current Version:** v0.3.0（本地收尾）
+**Current Version:** v0.4.0（本地验收）
