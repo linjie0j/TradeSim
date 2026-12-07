@@ -1,0 +1,766 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "TradeSim 模拟资金 API",
+    "version": "0.4.0",
+    "description": "第一批的 F001 和 F002。两条接口使用 JSESSIONID Cookie，Session 空闲超时 30 分钟。本人身份来自服务端 Session，额外 userId 或 accountId 参数不参与资源定位。"
+  },
+  "servers": [
+    {
+      "url": "http://127.0.0.1:8080",
+      "description": "本机联调，按实际端口配置"
+    }
+  ],
+  "security": [
+    {
+      "sessionAuth": []
+    }
+  ],
+  "paths": {
+    "/api/v1/funds/me/initialize": {
+      "post": {
+        "operationId": "initializeFunds",
+        "summary": "F001 初始化模拟资金",
+        "description": "发送空请求体，无路径或查询参数。仅本人 ACTIVE 账户可初始化。首次固定发放 1000000.00 元，冻结 0.00 元，同事务创建 INIT 流水。ACTIVE 账户已有资金账户时幂等成功，余额、时间戳和流水保持原值，即使余额清零也不再发放。服务端不绑定额外请求体，无需 Idempotency-Key。",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/TrustedOrigin"
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/InitSuccess"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/WriteForbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/AccountNotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/AccountClosed"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        }
+      }
+    },
+    "/api/v1/funds/me": {
+      "get": {
+        "operationId": "getMyFunds",
+        "summary": "F002 查询本人资金余额",
+        "description": "无请求体、路径和查询参数，无需 Origin。只读返回本人已初始化的资金账户，包括 CLOSED 证券账户的历史余额。未开户返回 404/2002，资金账户不存在返回 409/2004。",
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/BalanceSuccess"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/UserDisabled"
+          },
+          "404": {
+            "$ref": "#/components/responses/AccountNotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/FundNotInitialized"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "sessionAuth": {
+        "type": "apiKey",
+        "in": "cookie",
+        "name": "JSESSIONID",
+        "description": "通过用户登录，由浏览器或测试客户端保存的 HttpOnly、SameSite=Lax、Path=/ 会话 Cookie。"
+      }
+    },
+    "parameters": {
+      "TrustedOrigin": {
+        "name": "Origin",
+        "in": "header",
+        "required": true,
+        "description": "单个可信 Origin。浏览器自动发送，Apifox 等直接调用客户端需显式发送。默认值示例见下方，可通过 TRADESIM_CSRF_TRUSTED_ORIGINS 配置。",
+        "schema": {
+          "type": "string",
+          "example": "http://localhost:5173"
+        }
+      }
+    },
+    "headers": {
+      "NoStore": {
+        "description": "禁止缓存",
+        "required": true,
+        "schema": {
+          "type": "string",
+          "enum": [
+            "no-store"
+          ]
+        }
+      },
+      "SessionChallenge": {
+        "description": "TradeSim Session 认证提示",
+        "required": true,
+        "schema": {
+          "type": "string",
+          "enum": [
+            "Session realm=\"TradeSim\""
+          ]
+        }
+      }
+    },
+    "schemas": {
+      "NullData": {
+        "type": "object",
+        "nullable": true,
+        "enum": [
+          null
+        ]
+      },
+      "Amount": {
+        "type": "string",
+        "pattern": "^[0-9]+\\.[0-9]{2}$",
+        "description": "单位为元的非负十进制字符串，恰好两位小数。",
+        "example": "1000000.00"
+      },
+      "FundAccount": {
+        "type": "object",
+        "required": [
+          "accountId",
+          "availableBalance",
+          "frozenBalance",
+          "totalBalance"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "accountId": {
+            "type": "string",
+            "pattern": "^[1-9][0-9]*$",
+            "description": "证券账户 ID 的十进制字符串。",
+            "example": "10001"
+          },
+          "availableBalance": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Amount"
+              }
+            ],
+            "description": "可用资金。",
+            "example": "1000000.00"
+          },
+          "frozenBalance": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Amount"
+              }
+            ],
+            "description": "冻结资金。",
+            "example": "0.00"
+          },
+          "totalBalance": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Amount"
+              }
+            ],
+            "description": "服务端使用 BigDecimal 计算的可用与冻结资金之和。",
+            "example": "1000000.00"
+          }
+        }
+      },
+      "VoidResult": {
+        "type": "object",
+        "required": [
+          "code",
+          "message",
+          "data"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "type": "integer",
+            "enum": [
+              0
+            ]
+          },
+          "message": {
+            "type": "string",
+            "enum": [
+              "success"
+            ]
+          },
+          "data": {
+            "$ref": "#/components/schemas/NullData"
+          }
+        }
+      },
+      "FundResult": {
+        "type": "object",
+        "required": [
+          "code",
+          "message",
+          "data"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "type": "integer",
+            "enum": [
+              0
+            ]
+          },
+          "message": {
+            "type": "string",
+            "enum": [
+              "success"
+            ]
+          },
+          "data": {
+            "$ref": "#/components/schemas/FundAccount"
+          }
+        }
+      },
+      "Error1006": {
+        "type": "object",
+        "required": [
+          "code",
+          "message",
+          "data"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "type": "integer",
+            "enum": [
+              1006
+            ]
+          },
+          "message": {
+            "type": "string",
+            "enum": [
+              "未提供登录凭证"
+            ]
+          },
+          "data": {
+            "$ref": "#/components/schemas/NullData"
+          }
+        }
+      },
+      "Error1007": {
+        "type": "object",
+        "required": [
+          "code",
+          "message",
+          "data"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "type": "integer",
+            "enum": [
+              1007
+            ]
+          },
+          "message": {
+            "type": "string",
+            "enum": [
+              "登录凭证无效或过期"
+            ]
+          },
+          "data": {
+            "$ref": "#/components/schemas/NullData"
+          }
+        }
+      },
+      "Error1005": {
+        "type": "object",
+        "required": [
+          "code",
+          "message",
+          "data"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "type": "integer",
+            "enum": [
+              1005
+            ]
+          },
+          "message": {
+            "type": "string",
+            "enum": [
+              "用户已停用"
+            ]
+          },
+          "data": {
+            "$ref": "#/components/schemas/NullData"
+          }
+        }
+      },
+      "Error1008": {
+        "type": "object",
+        "required": [
+          "code",
+          "message",
+          "data"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "type": "integer",
+            "enum": [
+              1008
+            ]
+          },
+          "message": {
+            "type": "string",
+            "enum": [
+              "权限不足"
+            ]
+          },
+          "data": {
+            "$ref": "#/components/schemas/NullData"
+          }
+        }
+      },
+      "Error2002": {
+        "type": "object",
+        "required": [
+          "code",
+          "message",
+          "data"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "type": "integer",
+            "enum": [
+              2002
+            ]
+          },
+          "message": {
+            "type": "string",
+            "enum": [
+              "模拟证券账户不存在"
+            ]
+          },
+          "data": {
+            "$ref": "#/components/schemas/NullData"
+          }
+        }
+      },
+      "Error2003": {
+        "type": "object",
+        "required": [
+          "code",
+          "message",
+          "data"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "type": "integer",
+            "enum": [
+              2003
+            ]
+          },
+          "message": {
+            "type": "string",
+            "enum": [
+              "模拟证券账户已销户"
+            ]
+          },
+          "data": {
+            "$ref": "#/components/schemas/NullData"
+          }
+        }
+      },
+      "Error2004": {
+        "type": "object",
+        "required": [
+          "code",
+          "message",
+          "data"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "type": "integer",
+            "enum": [
+              2004
+            ]
+          },
+          "message": {
+            "type": "string",
+            "enum": [
+              "资金账户尚未初始化"
+            ]
+          },
+          "data": {
+            "$ref": "#/components/schemas/NullData"
+          }
+        }
+      },
+      "Error1099": {
+        "type": "object",
+        "required": [
+          "code",
+          "message",
+          "data"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "type": "integer",
+            "enum": [
+              1099
+            ]
+          },
+          "message": {
+            "type": "string",
+            "enum": [
+              "系统内部错误"
+            ]
+          },
+          "data": {
+            "$ref": "#/components/schemas/NullData"
+          }
+        }
+      },
+      "Error1098": {
+        "type": "object",
+        "required": [
+          "code",
+          "message",
+          "data"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "type": "integer",
+            "enum": [
+              1098
+            ]
+          },
+          "message": {
+            "type": "string",
+            "enum": [
+              "服务暂不可用"
+            ]
+          },
+          "data": {
+            "$ref": "#/components/schemas/NullData"
+          }
+        }
+      }
+    },
+    "responses": {
+      "InitSuccess": {
+        "description": "首次或重复初始化成功",
+        "headers": {
+          "Cache-Control": {
+            "$ref": "#/components/headers/NoStore"
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/VoidResult"
+            },
+            "examples": {
+              "success": {
+                "value": {
+                  "code": 0,
+                  "message": "success",
+                  "data": null
+                }
+              }
+            }
+          }
+        }
+      },
+      "BalanceSuccess": {
+        "description": "本人已初始化资金账户的余额",
+        "headers": {
+          "Cache-Control": {
+            "$ref": "#/components/headers/NoStore"
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/FundResult"
+            },
+            "examples": {
+              "active": {
+                "value": {
+                  "code": 0,
+                  "message": "success",
+                  "data": {
+                    "accountId": "10001",
+                    "availableBalance": "1000000.00",
+                    "frozenBalance": "0.00",
+                    "totalBalance": "1000000.00"
+                  }
+                }
+              },
+              "closed": {
+                "value": {
+                  "code": 0,
+                  "message": "success",
+                  "data": {
+                    "accountId": "10002",
+                    "availableBalance": "0.00",
+                    "frozenBalance": "0.00",
+                    "totalBalance": "0.00"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "Unauthorized": {
+        "description": "缺少非空 JSESSIONID，或会话无效、过期、已注销或关联用户不存在",
+        "headers": {
+          "Cache-Control": {
+            "$ref": "#/components/headers/NoStore"
+          },
+          "WWW-Authenticate": {
+            "$ref": "#/components/headers/SessionChallenge"
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "oneOf": [
+                {
+                  "$ref": "#/components/schemas/Error1006"
+                },
+                {
+                  "$ref": "#/components/schemas/Error1007"
+                }
+              ]
+            },
+            "examples": {
+              "code1006": {
+                "value": {
+                  "code": 1006,
+                  "message": "未提供登录凭证",
+                  "data": null
+                }
+              },
+              "code1007": {
+                "value": {
+                  "code": 1007,
+                  "message": "登录凭证无效或过期",
+                  "data": null
+                }
+              }
+            }
+          }
+        }
+      },
+      "WriteForbidden": {
+        "description": "用户已停用或 Origin 未通过校验",
+        "headers": {
+          "Cache-Control": {
+            "$ref": "#/components/headers/NoStore"
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "oneOf": [
+                {
+                  "$ref": "#/components/schemas/Error1005"
+                },
+                {
+                  "$ref": "#/components/schemas/Error1008"
+                }
+              ]
+            },
+            "examples": {
+              "code1005": {
+                "value": {
+                  "code": 1005,
+                  "message": "用户已停用",
+                  "data": null
+                }
+              },
+              "code1008": {
+                "value": {
+                  "code": 1008,
+                  "message": "权限不足",
+                  "data": null
+                }
+              }
+            }
+          }
+        }
+      },
+      "UserDisabled": {
+        "description": "用户已停用",
+        "headers": {
+          "Cache-Control": {
+            "$ref": "#/components/headers/NoStore"
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error1005"
+            },
+            "examples": {
+              "code1005": {
+                "value": {
+                  "code": 1005,
+                  "message": "用户已停用",
+                  "data": null
+                }
+              }
+            }
+          }
+        }
+      },
+      "AccountNotFound": {
+        "description": "本人模拟证券账户不存在",
+        "headers": {
+          "Cache-Control": {
+            "$ref": "#/components/headers/NoStore"
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error2002"
+            },
+            "examples": {
+              "code2002": {
+                "value": {
+                  "code": 2002,
+                  "message": "模拟证券账户不存在",
+                  "data": null
+                }
+              }
+            }
+          }
+        }
+      },
+      "AccountClosed": {
+        "description": "CLOSED 账户不能初始化",
+        "headers": {
+          "Cache-Control": {
+            "$ref": "#/components/headers/NoStore"
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error2003"
+            },
+            "examples": {
+              "code2003": {
+                "value": {
+                  "code": 2003,
+                  "message": "模拟证券账户已销户",
+                  "data": null
+                }
+              }
+            }
+          }
+        }
+      },
+      "FundNotInitialized": {
+        "description": "本人尚无资金账户，适用于 ACTIVE 和 CLOSED 证券账户",
+        "headers": {
+          "Cache-Control": {
+            "$ref": "#/components/headers/NoStore"
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error2004"
+            },
+            "examples": {
+              "code2004": {
+                "value": {
+                  "code": 2004,
+                  "message": "资金账户尚未初始化",
+                  "data": null
+                }
+              }
+            }
+          }
+        }
+      },
+      "InternalError": {
+        "description": "系统内部错误",
+        "headers": {
+          "Cache-Control": {
+            "$ref": "#/components/headers/NoStore"
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error1099"
+            },
+            "examples": {
+              "code1099": {
+                "value": {
+                  "code": 1099,
+                  "message": "系统内部错误",
+                  "data": null
+                }
+              }
+            }
+          }
+        }
+      },
+      "Unavailable": {
+        "description": "服务暂不可用",
+        "headers": {
+          "Cache-Control": {
+            "$ref": "#/components/headers/NoStore"
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error1098"
+            },
+            "examples": {
+              "code1098": {
+                "value": {
+                  "code": 1098,
+                  "message": "服务暂不可用",
+                  "data": null
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

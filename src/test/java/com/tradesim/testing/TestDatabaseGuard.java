@@ -46,6 +46,20 @@ public final class TestDatabaseGuard
             throw new IllegalStateException("无法确认 trade_sim_test 的数据库连接", exception);
         }
 
+        try (var connection = dataSource.getConnection();
+             var statement = connection.createStatement();
+             var result = statement.executeQuery("""
+                     SELECT COUNT(*) FROM information_schema.KEY_COLUMN_USAGE
+                     WHERE (TABLE_SCHEMA = DATABASE() AND REFERENCED_TABLE_SCHEMA <> DATABASE())
+                        OR (TABLE_SCHEMA <> DATABASE() AND REFERENCED_TABLE_SCHEMA = DATABASE())
+                     """)) {
+            if (!result.next() || result.getInt(1) != 0) {
+                throw new IllegalStateException("trade_sim_test 存在跨库外键");
+            }
+        } catch (SQLException exception) {
+            throw new IllegalStateException("无法确认 trade_sim_test 的外键隔离", exception);
+        }
+
         LOG.info("隔离数据库已验证 {}", TEST_DATABASE);
     }
 }

@@ -6,15 +6,20 @@ import com.tradesim.account.mapper.AccountMapper;
 import com.tradesim.account.service.AccountService;
 import com.tradesim.enums.ErrorCode;
 import com.tradesim.exception.BusinessException;
+import com.tradesim.fund.entity.FundAccount;
+import com.tradesim.fund.mapper.FundAccountMapper;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+
+import java.math.BigDecimal;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
@@ -23,16 +28,20 @@ import static org.mockito.Mockito.*;
 class AccountLifecycleServiceTest {
 
     private static final Long USER_ID = 42L;
+    private static final Long ACCOUNT_ID = 17L;
     private static final String NEW_NAME = "新的投资账户";
 
     @Mock
     private AccountMapper accountMapper;
 
+    @Mock
+    private FundAccountMapper fundAccountMapper;
+
     private AccountService accountService;
 
     @BeforeEach
     void setUp() {
-        accountService = new AccountServiceImpl(accountMapper);
+        accountService = new AccountServiceImpl(accountMapper, fundAccountMapper);
     }
 
     private UpdateAccountRequest request(String name) {
@@ -43,6 +52,7 @@ class AccountLifecycleServiceTest {
 
     private TradeAccount account(String status, String name) {
         TradeAccount account = new TradeAccount();
+        account.setId(ACCOUNT_ID);
         account.setUserId(USER_ID);
         account.setStatus(status);
         account.setAccountName(name);
@@ -189,66 +199,92 @@ class AccountLifecycleServiceTest {
 
     // ---------- A004 销户 ----------
 
-    @Test
-    void shouldCloseActiveAccount() {
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void closesWhenFundsAreAbsentOrZero(boolean initialized) {
+        when(accountMapper.findByUserIdForUpdate(USER_ID))
+                .thenReturn(account("ACTIVE", NEW_NAME));
+        when(fundAccountMapper.findByAccountIdForUpdate(ACCOUNT_ID))
+                .thenReturn(initialized ? fund("0", "0.00") : null);
         when(accountMapper.closeAccount(USER_ID)).thenReturn(1);
 
-        assertDoesNotThrow(() ->
-                accountService.closeAccount(USER_ID)
-        );
+        accountService.closeAccount(USER_ID);
 
-        verify(accountMapper, never())
-                .findByUserIdForUpdate(USER_ID);
+        var order = inOrder(accountMapper, fundAccountMapper);
+        order.verify(accountMapper).findByUserIdForUpdate(USER_ID);
+        order.verify(fundAccountMapper).findByAccountIdForUpdate(ACCOUNT_ID);
+        order.verify(accountMapper).closeAccount(USER_ID);
+        verifyNoMoreInteractions(accountMapper, fundAccountMapper);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"0.01, 0.00", "0.00, 0.01"})
+    void rejectsCloseWithAvailableOrFrozenFunds(String available, String frozen) {
+        when(accountMapper.findByUserIdForUpdate(USER_ID))
+                .thenReturn(account("ACTIVE", NEW_NAME));
+        when(fundAccountMapper.findByAccountIdForUpdate(ACCOUNT_ID))
+                .thenReturn(fund(available, frozen));
+
+        assertBusinessError(ErrorCode.ACCOUNT_HAS_FUNDS, () -> accountService.closeAccount(USER_ID));
+
+        var order = inOrder(accountMapper, fundAccountMapper);
+        order.verify(accountMapper).findByUserIdForUpdate(USER_ID);
+        order.verify(fundAccountMapper).findByAccountIdForUpdate(ACCOUNT_ID);
+        verifyNoMoreInteractions(accountMapper, fundAccountMapper);
     }
 
     @Test
     void shouldSucceedWhenAccountAlreadyClosed() {
-        when(accountMapper.closeAccount(USER_ID)).thenReturn(0);
-
         when(accountMapper.findByUserIdForUpdate(USER_ID))
                 .thenReturn(account("CLOSED", NEW_NAME));
 
-        assertDoesNotThrow(() ->
-                accountService.closeAccount(USER_ID)
-        );
+        accountService.closeAccount(USER_ID);
 
-        // 不重新执行更新，不覆盖首次销户时间
-        verify(accountMapper, times(1)).closeAccount(USER_ID);
+        verify(accountMapper).findByUserIdForUpdate(USER_ID);
+        verifyNoMoreInteractions(accountMapper);
+        verifyNoInteractions(fundAccountMapper);
     }
 
     @Test
     void shouldRejectCloseWhenAccountDoesNotExist() {
-        when(accountMapper.closeAccount(USER_ID)).thenReturn(0);
+        assertBusinessError(ErrorCode.ACCOUNT_NOT_FOUND, () -> accountService.closeAccount(USER_ID));
 
-        when(accountMapper.findByUserIdForUpdate(USER_ID))
-                .thenReturn(null);
-
-        assertBusinessError(
-                ErrorCode.ACCOUNT_NOT_FOUND,
-                () -> accountService.closeAccount(USER_ID)
-        );
+        verify(accountMapper).findByUserIdForUpdate(USER_ID);
+        verifyNoMoreInteractions(accountMapper);
+        verifyNoInteractions(fundAccountMapper);
     }
 
     @Test
-    void shouldRejectUnexpectedActiveStateAfterClose() {
-        when(accountMapper.closeAccount(USER_ID)).thenReturn(0);
+    void shouldRejectUnexpectedStateBeforeLookingUpFunds() {
+        when(accountMapper.findByUserIdForUpdate(USER_ID))
+                .thenReturn(account("UNKNOWN", NEW_NAME));
 
+        assertBusinessError(ErrorCode.INTERNAL_SERVER_ERROR, () -> accountService.closeAccount(USER_ID));
+
+        verify(accountMapper).findByUserIdForUpdate(USER_ID);
+        verifyNoMoreInteractions(accountMapper);
+        verifyNoInteractions(fundAccountMapper);
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {0, 2})
+    void shouldRejectUnexpectedCloseRowCount(int rows) {
         when(accountMapper.findByUserIdForUpdate(USER_ID))
                 .thenReturn(account("ACTIVE", NEW_NAME));
+        when(accountMapper.closeAccount(USER_ID)).thenReturn(rows);
 
-        assertBusinessError(
-                ErrorCode.INTERNAL_SERVER_ERROR,
-                () -> accountService.closeAccount(USER_ID)
-        );
+        assertBusinessError(ErrorCode.INTERNAL_SERVER_ERROR, () -> accountService.closeAccount(USER_ID));
+
+        var order = inOrder(accountMapper, fundAccountMapper);
+        order.verify(accountMapper).findByUserIdForUpdate(USER_ID);
+        order.verify(fundAccountMapper).findByAccountIdForUpdate(ACCOUNT_ID);
+        order.verify(accountMapper).closeAccount(USER_ID);
     }
 
-    @Test
-    void shouldRejectUnexpectedCloseRowCount() {
-        when(accountMapper.closeAccount(USER_ID)).thenReturn(2);
-
-        assertBusinessError(
-                ErrorCode.INTERNAL_SERVER_ERROR,
-                () -> accountService.closeAccount(USER_ID)
-        );
+    private static FundAccount fund(String available, String frozen) {
+        FundAccount fund = new FundAccount();
+        fund.setAvailableBalance(new BigDecimal(available));
+        fund.setFrozenBalance(new BigDecimal(frozen));
+        return fund;
     }
 }

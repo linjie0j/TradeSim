@@ -22,6 +22,15 @@ public enum ErrorCode {
     ACCOUNT_NOT_FOUND(2002, 404, "模拟证券账户不存在"),
     ACCOUNT_CLOSED(2003, 409, "模拟证券账户已销户"),
 
+    // 模拟资金账户相关错误
+    FUND_ACCOUNT_NOT_INITIALIZED(
+            2004, 409, "资金账户尚未初始化"
+    ),
+
+    ACCOUNT_HAS_FUNDS(
+            2007, 409, "账户存在资金，无法销户"
+    ),
+
     // 用户与权限相关错误
     USERNAME_ALREADY_EXISTS(1003, 409, "用户名已存在"),
     INVALID_CREDENTIALS(1004, 401, "用户名或密码错误"),

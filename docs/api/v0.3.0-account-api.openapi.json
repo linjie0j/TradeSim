@@ -170,7 +170,7 @@
       "post": {
         "operationId": "closeAccount",
         "summary": "A004 申请本人模拟证券账户销户",
-        "description": "发送空请求体。首次原子转换 ACTIVE → CLOSED 并记录销户时间，重复销户幂等成功且保留首次销户时间。销户记录继续可查并占用原开户名额。",
+        "description": "发送空请求体。本人 ACTIVE 账户未初始化资金，或可用与冻结资金均为零时，允许销户。任一余额非零返回 409/2007。首次原子转换 ACTIVE → CLOSED 并记录销户时间，已销户重复申请幂等成功且保留首次销户时间。证券账户、资金账户及历史流水均保留，销户记录继续占用原开户名额。",
         "responses": {
           "200": {
             "$ref": "#/components/responses/VoidSuccess"
@@ -183,6 +183,9 @@
           },
           "404": {
             "$ref": "#/components/responses/AccountNotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/AccountHasFunds"
           },
           "500": {
             "$ref": "#/components/responses/InternalError"
@@ -698,6 +701,64 @@
                 "value": {
                   "code": 2003,
                   "message": "模拟证券账户已销户",
+                  "data": null
+                }
+              }
+            }
+          }
+        }
+      },
+      "AccountHasFunds": {
+        "description": "账户存在资金，无法销户",
+        "headers": {
+          "Cache-Control": {
+            "required": true,
+            "description": "禁止缓存",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "no-store"
+              ]
+            }
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "type": "object",
+              "required": [
+                "code",
+                "message",
+                "data"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "code": {
+                  "type": "integer",
+                  "enum": [
+                    2007
+                  ]
+                },
+                "message": {
+                  "type": "string",
+                  "enum": [
+                    "账户存在资金，无法销户"
+                  ]
+                },
+                "data": {
+                  "type": "object",
+                  "nullable": true,
+                  "enum": [
+                    null
+                  ]
+                }
+              }
+            },
+            "examples": {
+              "code2007": {
+                "value": {
+                  "code": 2007,
+                  "message": "账户存在资金，无法销户",
                   "data": null
                 }
               }

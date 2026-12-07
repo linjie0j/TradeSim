@@ -19,6 +19,9 @@ import java.nio.charset.StandardCharsets;
 import java.sql.SQLException;
 import java.time.ZoneOffset;
 import com.tradesim.account.dto.UpdateAccountRequest;
+import com.tradesim.fund.entity.FundAccount;
+import com.tradesim.fund.mapper.FundAccountMapper;
+import java.math.BigDecimal;
 
 /**
  * 模拟证券账户业务服务实现。
@@ -31,6 +34,8 @@ import com.tradesim.account.dto.UpdateAccountRequest;
 public class AccountServiceImpl implements AccountService {
 
     private final AccountMapper accountMapper;
+
+    private final FundAccountMapper fundAccountMapper;
 
     // 新账户默认状态
     private static final String DEFAULT_STATUS = "ACTIVE";
@@ -249,8 +254,9 @@ public class AccountServiceImpl implements AccountService {
     /**
      * 为当前用户申请模拟证券账户销户。
      *
-     * 保留原账户记录，不进行物理删除。
-     * 已销户账户重复申请销户时返回成功。
+     * 未初始化资金或全部资金清零时允许销户。
+     * 已销户账户重复申请销户时幂等成功。
+     * 保留证券账户、资金账户及资金流水历史记录。
      */
     @Override
     @Transactional
@@ -259,22 +265,7 @@ public class AccountServiceImpl implements AccountService {
         // 1. 校验可信用户ID
         validateUserId(userId);
 
-        // 2. 原子完成 ACTIVE -> CLOSED 状态转换
-        int rows = accountMapper.closeAccount(userId);
-
-        // 3. 首次销户成功
-        if (rows == 1) {
-            return;
-        }
-
-        // user_id 唯一，不应影响多条记录
-        if (rows != 0) {
-            throw new BusinessException(
-                    ErrorCode.INTERNAL_SERVER_ERROR
-            );
-        }
-
-        // 4. 影响行数为0时查询当前状态
+        // 2. 当前读并锁定本人证券账户
         TradeAccount account =
                 accountMapper.findByUserIdForUpdate(userId);
 
@@ -285,17 +276,57 @@ public class AccountServiceImpl implements AccountService {
             );
         }
 
-        // 已销户，重复请求直接成功
-        // 不再次执行 UPDATE，保留首次销户时间
+        // 3. 已销户时直接返回成功
+        // 保留首次销户时间，实现幂等性
         if (CLOSED_STATUS.equals(account.getStatus())) {
             return;
         }
 
-        // ACTIVE 账户本应能够完成状态转换
-        // 若仍处于 ACTIVE，说明出现非预期情况
-        throw new BusinessException(
-                ErrorCode.INTERNAL_SERVER_ERROR
-        );
+        // 防御性检查账户状态
+        if (!DEFAULT_STATUS.equals(account.getStatus())) {
+            throw new BusinessException(
+                    ErrorCode.INTERNAL_SERVER_ERROR
+            );
+        }
+
+        // 4. 当前读并锁定资金账户
+        // 必须遵守先证券账户、后资金账户的加锁顺序
+        FundAccount fundAccount =
+                fundAccountMapper.findByAccountIdForUpdate(
+                        account.getId()
+                );
+
+        // 5. 已初始化资金时，检查所有资金余额
+        if (fundAccount != null) {
+
+            boolean availableIsZero =
+                    fundAccount.getAvailableBalance()
+                            .compareTo(BigDecimal.ZERO) == 0;
+
+            boolean frozenIsZero =
+                    fundAccount.getFrozenBalance()
+                            .compareTo(BigDecimal.ZERO) == 0;
+
+            // 任意一类资金余额不为零，均禁止销户
+            if (!availableIsZero || !frozenIsZero) {
+                throw new BusinessException(
+                        ErrorCode.ACCOUNT_HAS_FUNDS
+                );
+            }
+        }
+
+        // 6. 执行原有条件UPDATE完成销户
+        int rows = accountMapper.closeAccount(userId);
+
+        // 正常情况下必须影响一条记录
+        if (rows != 1) {
+            throw new BusinessException(
+                    ErrorCode.INTERNAL_SERVER_ERROR
+            );
+        }
+
+        // 7. 方法正常结束后提交事务
+        // MySQL自动释放相关事务锁
     }
 
     /**

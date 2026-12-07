@@ -6,6 +6,7 @@ import com.tradesim.account.mapper.AccountMapper;
 import com.tradesim.account.service.AccountService;
 import com.tradesim.enums.ErrorCode;
 import com.tradesim.exception.BusinessException;
+import com.tradesim.fund.mapper.FundAccountMapper;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -38,12 +39,15 @@ class AccountServiceImplTest {
     @Mock
     private AccountMapper accountMapper;
 
+    @Mock
+    private FundAccountMapper fundAccountMapper;
+
     private AccountService accountService;
     private OpenAccountRequest request;
 
     @BeforeEach
     void setUp() {
-        accountService = new AccountServiceImpl(accountMapper);
+        accountService = new AccountServiceImpl(accountMapper, fundAccountMapper);
         request = new OpenAccountRequest();
         request.setAccountName("模拟证券账户");
         when(accountMapper.findByUserId(USER_ID)).thenReturn(null);
