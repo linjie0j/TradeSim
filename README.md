@@ -4,7 +4,7 @@
 
 **TradeSim** 是一个基于 Java Spring Boot 开发的证券模拟交易系统，旨在模拟证券交易平台的核心业务流程，包括用户管理、模拟账户、证券行情、买卖委托、成交撮合、资金管理、持仓管理及交易结算等。
 
-项目在同一个 Git 仓库维护 Vue 3 前端和 Spring Boot 模块化单体后端。后端提供 RESTful API，MySQL 负责业务数据持久化。当前工作版本 v0.4.0 提供模拟证券账户、资金初始化、转入转出及流水查询。`/api/v1` 写请求沿用公共 Origin 校验。
+项目在同一个 Git 仓库维护 Vue 3 前端和 Spring Boot 模块化单体后端。后端提供 RESTful API，MySQL 负责业务数据持久化。TradeSim v0.5.0 的七个主要开发批次全部完成，现处于版本收尾阶段。Maven 和前端包版本均为 0.5.0。v0.4.0 已提供模拟证券账户、资金初始化、转入转出及流水查询。v0.5.0 已实现 BaoStock 采集、JSONL 校验与证券分类、MyBatis 事务导入、同步日志、人工 CLI、日线调度和证券与行情查询 API。`/api/v1` 写请求沿用公共 Origin 校验。
 
 本项目定位为个人 Java 后端工程实践项目，同时作为学习 Java 后端开发、数据库设计、事务管理、并发控制及业务系统架构的长期实践项目。
 
@@ -61,12 +61,13 @@ TradeSim 希望实现一个具有真实证券交易业务特征的模拟交易�
 | Spring Boot | 4.0.10 | 后端应用框架 |
 | Spring MVC | Spring Boot WebMVC | RESTful API |
 | MyBatis | Spring Boot Starter 4.0.1 | 数据库访问 |
-| MySQL | 开发目标 8.0.x，本地验收使用 26.10.0 | 关系型数据库，`trade_sim` |
+| MySQL | 开发目标 8.0.x，第四批实机验收为 26.10.0 | 开发库 `trade_sim`，隔离测试库 `trade_sim_test` |
 | Lombok | 项目依赖 | 简化 Java 样板代码 |
 | Jackson | Jackson 3 | JSON 序列化与反序列化 |
 | Spring Security Crypto | 项目依赖 | BCrypt 密码哈希（不引入 Spring Security 认证框架） |
 | Servlet HttpSession | 服务端内存会话 | `JSESSIONID` Cookie 认证 |
-| Maven | Maven Wrapper 3.10.2 | 项目构建与依赖管理 |
+| Maven | 项目 Wrapper 使用 Maven 3.10.2 | 项目构建与依赖管理 |
+| Python / BaoStock | 3.13.9 / 0.9.4（采集验收） | 证券基础信息、交易日历和日线采集 |
 
 ### 2.2 前端技术
 
@@ -191,78 +192,23 @@ MySQL
 
 ```text
 TradeSim/
-│
-├── frontend/                 # Vue 3 前端
-│   ├── public/               # Logo 与 Favicon
-│   ├── src/                  # 页面、布局、路由与接口
-│   ├── vite.config.js
-│   ├── package.json
-│   ├── package-lock.json
-│   └── README.md
-│
-├── src/
-│   ├── main/
-│   │   ├── java/com/tradesim/
-│   │   │   │
-│   │   │   ├── TradesimApplication.java
-│   │   │   │
-│   │   │   ├── enums/
-│   │   │   │   └── ErrorCode.java
-│   │   │   │
-│   │   │   ├── exception/
-│   │   │   │   ├── BusinessException.java
-│   │   │   │   └── GlobalExceptionHandler.java
-│   │   │   │
-│   │   │   ├── pojo/
-│   │   │   │   └── Result.java
-│   │   │   │
-│   │   │   └── user/
-│   │   │       ├── config/
-│   │   │       │   └── PasswordConfig.java
-│   │   │       ├── controller/
-│   │   │       │   ├── AuthController.java
-│   │   │       │   └── UserController.java
-│   │   │       ├── dto/
-│   │   │       │   ├── RegisterRequest.java
-│   │   │       │   └── LoginRequest.java
-│   │   │       ├── entity/
-│   │   │       │   └── SysUser.java
-│   │   │       ├── mapper/
-│   │   │       │   └── UserMapper.java
-│   │   │       ├── service/
-│   │   │       │   ├── UserService.java
-│   │   │       │   └── impl/
-│   │   │       │       └── UserServiceImpl.java
-│   │   │       └── vo/
-│   │   │           ├── LoginResponse.java
-│   │   │           └── UserInfoVO.java
-│   │   │
-│   │   └── resources/
-│   │       └── application.yml
-│   │
-│   └── test/
-│       └── java/com/tradesim/
-│           ├── DatabaseConnectionTest.java
-│           ├── exception/
-│           └── user/
-│
+├── frontend/                             # Vue 3 前端
+├── scripts/market-data/                  # BaoStock 采集器、依赖和 Python 测试
+├── src/main/java/com/tradesim/
+│   ├── user/                             # 用户与会话
+│   ├── account/                          # 模拟证券账户
+│   ├── fund/                             # 模拟资金
+│   └── market/                           # 进程、JSONL、持久层和导入 Service
+├── src/main/resources/application.yml    # 数据源和采集进程配置
+├── src/test/java/com/tradesim/            # Java 单元与集成测试
 ├── sql/
-│   └── schema.sql
-│
-├── docs/
-│   ├── api/
-│   ├── database/
-│   ├── decisions/
-│   │   ├── ADR-001-session-authentication-v0.1.0.md
-│   │   └── ADR-002-business-first-development.md
-│   └── product/
-│
+│   ├── schema.sql                         # v0.4.0 基础四表
+│   └── v4.1-market-data.sql               # v0.5.0 市场四表冻结基线
+├── docs/                                 # API、产品、数据库、决策、参考和验收
 ├── CHANGELOG.md
 ├── pom.xml
 ├── mvnw
 ├── mvnw.cmd
-├── .gitattributes
-├── .gitignore
 └── README.md
 ```
 
@@ -347,7 +293,9 @@ v0.1.0 用户模块本地综合验收共 84 项测试通过，失败、异常及
 
 ### 5.2 后续规划
 
-下一阶段为 **v0.5.0 证券信息与行情**。
+**v0.5.0 证券信息与行情**已完成证券基础信息、交易日历和日线入库。同步日志、人工 CLI 和日线定时同步已实现。定时同步默认关闭，启用后处理收盘后的当日行情和有限范围内的缺失交易日。证券列表、证券详情、最新日线和历史日线查询已实现。第七批证券行情前端与联调最终验收为 PASS。第五批同步日志、人工入口与调度为 PASS WITH MINOR ISSUES，第六批证券与行情查询 API 为 PASS。[开发进度与各批验收](docs/product/v0.5.0-market-data-development.md) · [第七批报告](docs/testing/v0.5.0-stage7-frontend-acceptance.md)
+
+按历史补齐报告和第七批只读快照，开发库有 5,567 条证券、1,258,986 条日线、365 条日历及 18 条同步日志，覆盖 2025-12-10 至 2026-12-09 区间的 242/242 个交易日。[缺口补齐验收](docs/testing/v0.5.0-backfill-gap-repair-acceptance.md)
 
 | 版本 | 主要目标 |
 |---|---|
@@ -366,6 +314,26 @@ v0.1.0 用户模块本地综合验收共 84 项测试通过，失败、异常及
 
 注：版本规划是目标路线，不代表相关功能已经实现。
 
+### 5.3 v0.5.0 证券信息与行情文档
+
+Java 使用 ProcessBuilder 启动 BaoStock Python 采集器。采集器写入 UTF-8 JSONL，Java 逐行解析、校验与分类，再经事务导入 Service、MyBatis 写入 MySQL。
+
+- [V4.1 市场数据库设计基线](docs/database/v0.5.0-market-database-design.md)
+- [证券代码分类规则](docs/product/v0.5.0-security-classification.md)
+- [证券分类测试矩阵](docs/testing/v0.5.0-security-classification-test-matrix.md)
+- [人工 CLI、定时配置和同步日志](docs/product/v0.5.0-market-data-development.md#人工同步-cli)
+- [第五批同步日志、CLI 和调度验收](docs/testing/v0.5.0-stage3-batch5-acceptance.md)
+- [阶段验收证据索引](docs/product/v0.5.0-market-data-development.md#验收证据)
+- [第四批 Service 与事务验收](docs/testing/v0.5.0-stage3-batch4-acceptance.md)
+- [交易所官方原件](docs/references/market-data/README.md)
+- [BaoStock 与 JSONL 数据契约](docs/product/v0.5.0-baostock-jsonl-contract.md)
+- [证券信息与行情开发基线](docs/product/v0.5.0-market-data-development.md)
+- [S001–S004 证券与行情查询 API](docs/api/v0.5.0-security-market-api.md)及 [OpenAPI JSON](docs/api/v0.5.0-security-market-api.openapi.json)
+- [第六批 API 开发与验收报告](docs/testing/v0.5.0-stage3-batch6-acceptance.md)
+- [第七批证券行情前端与联调验收](docs/testing/v0.5.0-stage7-frontend-acceptance.md)
+- [v0.5.0 版本收尾与工作区审计](docs/testing/v0.5.0-release-readiness-audit.md)
+- [第四批后项目文档审计](docs/testing/v0.5.0-documentation-audit-stage3-batch4.md)
+
 ---
 
 ## 六、本地开发环境配置
@@ -377,7 +345,8 @@ v0.1.0 用户模块本地综合验收共 84 项测试通过，失败、异常及
 | JDK | 17 或兼容的更高版本 |
 | Maven | 优先使用项目自带 Maven Wrapper |
 | Node.js / npm | 本地验收使用 22.14.0 / 10.9.2 |
-| MySQL | 开发目标 8.0.x，本地验收使用 26.10.0 |
+| MySQL | 开发目标 8.0.x，第四批实机验收为 26.10.0 |
+| Python / BaoStock | 行情采集验收环境为 3.13.9 / 0.9.4，详见[采集器 README](scripts/market-data/README.md) |
 | IntelliJ IDEA | 支持 Spring Boot 开发的版本 |
 | Git | 已安装并配置 |
 
@@ -393,11 +362,11 @@ cd TradeSim
 
 ### 6.3 初始化数据库
 
-1. 启动本地 MySQL 服务。
-2. 使用 DataGrip 连接 MySQL。
-3. 打开项目中的 `sql/schema.sql`。
-4. 执行建表 SQL。
-5. 确认 `trade_sim` 数据库及 `sys_user` 表创建成功。
+项目数据库目标为 MySQL 8.0.x。冻结 V4.1 DDL 的历史本地验收使用 MySQL 26.10.0。
+
+1. 启动 MySQL 并准备目标数据库。开发库名为 trade_sim，隔离测试库名为 trade_sim_test。
+2. 先创建用户、账户、资金账户和资金流水四张基础表。`schema.sql` 里的 `USE`、建表名和外键引用有显式库名，初始化 `trade_sim_test` 时使用统一指向测试库的执行副本。[基础初始化脚本](sql/schema.sql)
+3. 然后创建证券、日线、交易日历及同步日志四张市场表。冻结原件指向 `trade_sim_test`，开发库使用明确指向 `trade_sim` 的已验收执行副本。执行前核对所有目标库和外键引用。[V4.1 初始化说明](docs/database/v0.5.0-market-database-design.md#初始化顺序)
 
 ### 6.4 配置数据库连接
 
@@ -413,7 +382,7 @@ src/main/resources/application.yml
 
 ### 6.5 同时启动前后端
 
-1. 启动本地 MySQL，初始化 `trade_sim` 数据库并配置 `DB_PASSWORD`。在仓库根目录启动后端。Windows PowerShell 使用 `.\mvnw.cmd spring-boot:run`，macOS 或 Linux 使用 `./mvnw spring-boot:run`。后端默认监听 http://localhost:8080。
+1. 启动本地 MySQL，已有开发库可直接复用。首次使用时初始化 `trade_sim`，并配置 `DB_PASSWORD`。在仓库根目录启动后端。Windows PowerShell 使用 `.\mvnw.cmd spring-boot:run`，macOS 或 Linux 使用 `./mvnw spring-boot:run`。后端默认监听 http://localhost:8080。也可在打包后运行 `java -jar target/tradesim-0.5.0.jar`。
 2. 保持后端运行，另开一个终端，从仓库根目录启动前端。
 
 ```bash
@@ -446,13 +415,15 @@ macOS / Linux：
 
 v0.4.0 本地验收通过前端生产构建、Maven 299 项、旧版 Python HTTP 112 项、资金 Python HTTP 15 项及 Chrome 27 个场景。详见 [v0.4.0 综合验收](docs/testing/v0.4.0-acceptance.md)。
 
-发布前执行 `./mvnw clean verify`，Windows PowerShell 使用 `.\mvnw.cmd clean verify`。打包后产物路径为 `target/tradesim-0.4.0.jar`。JDK 17 和 MySQL 8.0 实际运行兼容性仍待验证。
+第四批市场专项 105/105，Maven `clean test` 和带测试 `package` 各 404/404。完整结果与实机环境见[第四批验收报告](docs/testing/v0.5.0-stage3-batch4-acceptance.md)。
+
+发布前执行 `./mvnw clean verify`，Windows PowerShell 使用 `.\mvnw.cmd clean verify`。打包后产物路径为 `target/tradesim-0.5.0.jar`。JDK 17 和 MySQL 8.0 实际运行兼容性仍待验证。
 
 ---
 
 ## 七、API 接口
 
-前端使用 `/api/v1` 用户接口、[A001–A004 模拟证券账户接口](docs/api/v0.3.0-account-api.md)及 [F001–F005 模拟资金接口](docs/api/v0.4.0-fund-api.md)。非浏览器客户端的写请求需显式发送可信 Origin，默认为 `Origin: http://localhost:5173`。部署时可用 `TRADESIM_CSRF_TRUSTED_ORIGINS` 配置逗号分隔的可信来源。详见 [API 规范](docs/api/api-conventions.md#52-写请求-origin-校验)。登录通过 `Set-Cookie` 设置 `JSESSIONID`，响应 JSON 的 `data` 为 `null`。
+当前 HTTP 接口覆盖用户、账户、模拟资金和证券行情。前端已对接 `/api/v1` 用户接口、[A001–A004 模拟证券账户接口](docs/api/v0.3.0-account-api.md)及 [F001–F005 模拟资金接口](docs/api/v0.4.0-fund-api.md)。[S001–S004 证券与行情查询 API](docs/api/v0.5.0-security-market-api.md)沿用 Session 认证，已由第七批证券行情页面调用。非浏览器客户端的写请求需显式发送可信 Origin，默认为 `Origin: http://localhost:5173`。部署时可用 `TRADESIM_CSRF_TRUSTED_ORIGINS` 配置逗号分隔的可信来源。详见 [API 规范](docs/api/api-conventions.md#52-写请求-origin-校验)。登录通过 `Set-Cookie` 设置 `JSESSIONID`，响应 JSON 的 `data` 为 `null`。
 
 | 方法 | 接口 | 功能 | 当前状态 |
 |---|---|---|---|
@@ -462,6 +433,8 @@ v0.4.0 本地验收通过前端生产构建、Maven 299 项、旧版 Python HTTP
 | POST | `/api/v1/auth/logout` | 用户退出登录 | 已验收 |
 
 ### 用户注册
+
+在本地测试环境自行准备专用演示账户。可通过下方接口注册，并用自行设置的用户名和密码替换占位符，再使用该账户登录。
 
 请求：
 
@@ -475,8 +448,8 @@ Content-Type: application/json
 
 ```json
 {
-  "username": "demo_user",
-  "password": "Demo1234"
+  "username": "<DEMO_USERNAME>",
+  "password": "<DEMO_PASSWORD>"
 }
 ```
 
@@ -647,7 +620,7 @@ Origin 校验覆盖现有写接口。公开部署前需要落实并验证以下�
 
 TradeSim 是个人学习与工程实践项目，主要用于探索 Java 后端开发及证券交易业务系统设计。
 
-项目中的证券、资金、行情和交易均为模拟数据，不代表真实市场行情或真实交易结果。
+项目中的交易、账户和资金为模拟业务。行情模块使用 BaoStock 历史数据作为输入，详见 [BaoStock 与 JSONL 数据契约](docs/product/v0.5.0-baostock-jsonl-contract.md)。
 
 项目持续开发中，功能及技术架构可能随着实际需求进行调整。
 
@@ -657,4 +630,4 @@ TradeSim 是个人学习与工程实践项目，主要用于探索 Java 后端�
 
 **Author:** HeHe
 
-**Current Version:** v0.4.0（本地验收）
+**Current Version:** v0.5.0（七个主要开发批次已完成，版本收尾中）

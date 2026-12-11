@@ -1,5 +1,10 @@
 # TradeSim 变更记录
 
+## v0.5.0（版本收尾）
+
+- 七个主要开发批次已完成。第五批同步日志、人工入口与调度为 PASS WITH MINOR ISSUES，第六批证券及行情查询 API 和第七批前端联调均为 PASS。[开发进度与验收证据](docs/product/v0.5.0-market-data-development.md)
+- Maven 与前端包已统一为 0.5.0，API 继续使用 `/api/v1`。JDK 17 实际运行和 MySQL 8.0.x 实机兼容性仍待发布前验证。[版本收尾审计](docs/testing/v0.5.0-release-readiness-audit.md)
+
 ## v0.4.0（本地验收）
 
 - 增加受保护的 `/funds`，支持资金初始化、转入转出、余额和分页流水。首页随真实账户状态提供入口，证券账户页面在销户前查询资金并检查待确认请求。

@@ -1,9 +1,8 @@
 # TradeSim RESTful API 接口设计规范
 
-- 文档版本为 1.5，覆盖 v0.4.0 第二批后端。
-- 文档适用于 v0.1.0 至 v0.4.0 第二批后端。
+- 文档版本为 1.5，覆盖已验收的用户、证券账户、模拟资金及 v0.5.0 证券与行情查询接口。
 - API 主版本：v1
-- 更新日期为 2026-12-07
+- 更新日期为 2026-12-11
 - 适用范围：TradeSim 后端 JSON API；未来模块按版本逐步落实。
 
 > [ADR-001](../decisions/ADR-001-session-authentication-v0.1.0.md) 确定 v0.1.0 的 Session 认证。[ADR-002](../decisions/ADR-002-business-first-development.md) 更新后续版本路线。已验收接口见 [v0.1.0 用户模块](v0.1.0-user-api.md)、[v0.3.0 模拟证券账户](v0.3.0-account-api.md)及 [v0.4.0 模拟资金](v0.4.0-fund-api.md)。
@@ -48,6 +47,10 @@
 | POST | `/api/v1/funds/me/deposits` | 转入本人模拟资金 |
 | POST | `/api/v1/funds/me/withdrawals` | 转出本人模拟资金 |
 | GET | `/api/v1/funds/me/flows` | 分页查询本人资金流水 |
+| GET | `/api/v1/securities` | 分页查询普通证券 |
+| GET | `/api/v1/securities/{securityId}` | 查询证券详情 |
+| GET | `/api/v1/securities/{securityId}/daily-bars/latest` | 查询证券最新日线 |
+| GET | `/api/v1/securities/{securityId}/daily-bars` | 查询证券历史日线 |
 | POST | `/api/v1/orders/{orderId}/cancel` | 撤销委托，保留历史记录 |
 
 GET 不改变业务状态，不传 JSON 请求体。GET、PUT、DELETE 具有幂等语义；POST、PATCH 不默认保证幂等。重复 DELETE 可返回不同状态码，但目标资源最终均不存在。金融业务不得通过通用 DELETE 删除订单、成交或资金流水来表达撤单、冲正等业务动作。
@@ -119,6 +122,14 @@ HTTP 状态表达协议层面的处理结果，`Result.code` 表达应用层结�
 | 2006 | 409 | 幂等请求内容不一致 |
 | 2007 | 409 | 账户存在资金，无法销户 |
 | 2008 | 409 | 资金余额超过上限 |
+| 3001 | 400 | 证券 ID 无效 |
+| 3002 | 404 | 证券不存在 |
+| 3003 | 404 | 证券日线不存在 |
+| 3004 | 400 | 行情日期格式无效 |
+| 3005 | 400 | 开始日期不能晚于结束日期 |
+| 3006 | 400 | 证券分页参数无效 |
+| 3007 | 400 | 行情查询范围不能超过 366 个自然日 |
+| 3008 | 400 | 证券筛选参数无效 |
 
 保留现有枚举名称、编号和 message；TOKEN_MISSING/TOKEN_INVALID 在 v0.1.0 分别表达缺失及无效 Session 凭证，而不是 JWT。2001–2008 由已验收的账户及资金接口使用。后续模块按号段分配：2000–2999 账户与资金；3000–3999 证券与行情；4000–4999 委托与成交；5000–5999 持仓与资产；6000–6999 清算对账；7000–7999 风控；8000–8999 运营管理。公共错误复用已有 code，不按模块重复定义。
 
@@ -228,6 +239,10 @@ A001–A004 均使用 Session Cookie 和 `Cache-Control: no-store`。改名与�
 ### v0.4.0 模拟资金
 
 F001–F005 均要求 Session Cookie，响应带 `Cache-Control: no-store`。F001、F003、F004 要求可信 Origin。F002 和 F005 支持查询已销户账户的资金历史。详见 [资金 API](v0.4.0-fund-api.md)。
+
+### v0.5.0 证券信息与行情
+
+已提供 S001–S004 只读接口，覆盖普通证券列表、证券详情、最新日线及有界历史日线。四个接口沿用 Session 认证。[证券与行情查询 API](v0.5.0-security-market-api.md)及[市场数据开发进度](../product/v0.5.0-market-data-development.md)
 
 ## 9. 文档与验收规范
 
