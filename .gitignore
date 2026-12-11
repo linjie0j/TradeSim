@@ -43,3 +43,10 @@ application-local.properties
 ### Logs ###
 logs/
 *.log
+
+### Market data output and local Python artifacts ###
+/data/market-data/
+/scripts/market-data/data/
+/scripts/market-data/.venv/
+/scripts/market-data/**/__pycache__/
+/scripts/market-data/**/*.pyc

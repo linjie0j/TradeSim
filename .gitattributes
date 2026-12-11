@@ -7,6 +7,11 @@
 *.yml text eol=lf
 *.properties text eol=lf
 *.sql text eol=lf
+
+# V4.1 冻结 DDL 为数据库设计原件，保留原始字节和换行符。
+/sql/v4.1-market-data.sql -text
+# 保留默认空白检查，并接受冻结原件的 CRLF 行尾。
+/sql/v4.1-market-data.sql whitespace=blank-at-eol,blank-at-eof,space-before-tab,cr-at-eol
 *.md text eol=lf
 
 # Linux scripts
