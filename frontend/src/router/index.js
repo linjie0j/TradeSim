@@ -44,6 +44,22 @@ const router = createRouter({
           }
         },
         {
+          path: 'market',
+          name: 'market',
+          component: () => import('../views/market/MarketListView.vue'),
+          meta: {
+            title: '证券行情'
+          }
+        },
+        {
+          path: 'market/:securityId',
+          name: 'market-detail',
+          component: () => import('../views/market/MarketDetailView.vue'),
+          meta: {
+            title: '证券详情'
+          }
+        },
+        {
           path: 'profile',
           name: 'profile',
           component: () => import('../views/user/ProfileView.vue'),

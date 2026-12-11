@@ -42,7 +42,6 @@ const initial = computed(
 )
 
 const businessMenus = [
-  { name: '证券行情', mark: '行情' },
   { name: '我的自选', mark: '自选' },
   { name: '模拟交易', mark: '交易' },
   { name: '交易委托', mark: '委托' },
@@ -171,6 +170,11 @@ onUnmounted(() => {
           <span>资金管理</span>
         </RouterLink>
 
+        <RouterLink class="nav-item" :class="{ 'router-link-active': route.name === 'market-detail' }" :to="{ name: 'market' }">
+          <span class="nav-mark">行</span>
+          <span>证券行情</span>
+        </RouterLink>
+
         <button
           v-for="item in businessMenus"
           :key="item.name"
@@ -196,7 +200,7 @@ onUnmounted(() => {
       </nav>
 
       <div class="sidebar-footer">
-        <div class="version-label">TradeSim v0.4.0</div>
+        <div class="version-label">TradeSim v0.5.0</div>
         <div>证券模拟交易平台</div>
       </div>
     </aside>
@@ -554,6 +558,7 @@ onUnmounted(() => {
 
   .nav-item {
     width: auto;
+    flex-shrink: 0;
   }
 
   .main-content {
