@@ -39,6 +39,16 @@ public enum ErrorCode {
             2008, 409, "资金余额超过上限"
     ),
 
+    // 证券与行情查询相关错误
+    INVALID_SECURITY_ID(3001, 400, "证券 ID 无效"),
+    SECURITY_NOT_FOUND(3002, 404, "证券不存在"),
+    DAILY_BAR_NOT_FOUND(3003, 404, "证券日线不存在"),
+    INVALID_MARKET_DATE(3004, 400, "行情日期格式无效"),
+    INVALID_MARKET_DATE_RANGE(3005, 400, "开始日期不能晚于结束日期"),
+    INVALID_SECURITY_PAGINATION(3006, 400, "证券分页参数无效"),
+    MARKET_DATE_RANGE_TOO_WIDE(3007, 400, "行情查询范围不能超过 366 个自然日"),
+    INVALID_SECURITY_FILTER(3008, 400, "证券筛选参数无效"),
+
     // 用户与权限相关错误
     USERNAME_ALREADY_EXISTS(1003, 409, "用户名已存在"),
     INVALID_CREDENTIALS(1004, 401, "用户名或密码错误"),
