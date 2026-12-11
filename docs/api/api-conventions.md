@@ -84,7 +84,7 @@ HTTP 状态表达协议层面的处理结果，`Result.code` 表达应用层结�
 成功（HTTP 200）：
 
 ```json
-{"code":0,"message":"success","data":{"id":"1001","username":"demo_user"}}
+{"code":0,"message":"success","data":{"id":"1001","username":"<DEMO_USERNAME>"}}
 ```
 
 失败（HTTP 409，示例业务码）：

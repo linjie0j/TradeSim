@@ -34,8 +34,8 @@
                 "$ref": "#/components/schemas/RegistrationRequest"
               },
               "example": {
-                "username": "demo_user",
-                "password": "Demo1234"
+                "username": "<DEMO_USERNAME>",
+                "password": "<DEMO_PASSWORD>"
               }
             }
           }
@@ -382,8 +382,8 @@
                 "$ref": "#/components/schemas/LoginRequest"
               },
               "example": {
-                "username": "demo_user",
-                "password": "Demo1234"
+                "username": "<DEMO_USERNAME>",
+                "password": "<DEMO_PASSWORD>"
               }
             }
           }
@@ -827,7 +827,7 @@
                       "message": "success",
                       "data": {
                         "id": "1001",
-                        "username": "demo_user",
+                        "username": "<DEMO_USERNAME>",
                         "role": "USER",
                         "status": "ACTIVE",
                         "createTime": "2026-12-01T09:00:00+08:00"
@@ -1277,7 +1277,7 @@
           "username": {
             "type": "string",
             "description": "去除首尾空白，校验4–20位ASCII字母、数字、下划线，再统一转小写；唯一",
-            "example": "demo_user"
+            "example": "<DEMO_USERNAME>"
           },
           "password": {
             "type": "string",
@@ -1286,7 +1286,7 @@
             "maxLength": 64,
             "writeOnly": true,
             "description": "8–64 Unicode码点，含ASCII字母与数字，UTF-8≤72字节、无NUL；不trim",
-            "example": "Demo1234"
+            "example": "<DEMO_PASSWORD>"
           }
         },
         "required": [
@@ -1301,7 +1301,7 @@
           "username": {
             "type": "string",
             "description": "去除首尾空白，校验4–20位ASCII字母、数字、下划线，再统一转小写；唯一",
-            "example": "demo_user"
+            "example": "<DEMO_USERNAME>"
           },
           "password": {
             "type": "string",
@@ -1309,7 +1309,7 @@
             "minLength": 1,
             "writeOnly": true,
             "description": "非空，UTF-8≤72字节、无NUL，不重新检查注册强度，不trim",
-            "example": "Demo1234"
+            "example": "<DEMO_PASSWORD>"
           }
         },
         "required": [
@@ -1329,7 +1329,7 @@
           "username": {
             "type": "string",
             "pattern": "^[a-z0-9_]{4,20}$",
-            "example": "demo_user"
+            "example": "<DEMO_USERNAME>"
           },
           "role": {
             "type": "string",
