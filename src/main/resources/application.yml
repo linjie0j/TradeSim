@@ -1,4 +1,16 @@
 tradesim:
+  market-data:
+    python-executable: "${TRADESIM_PYTHON_EXECUTABLE:python}"
+    working-directory: "${TRADESIM_MARKET_DATA_WORKING_DIRECTORY:scripts/market-data}"
+    script-path: "${TRADESIM_MARKET_DATA_SCRIPT_PATH:baostock_collector.py}"
+    output-directory: "${TRADESIM_MARKET_DATA_OUTPUT_DIRECTORY:data/market-data}"
+    log-directory: "${TRADESIM_MARKET_DATA_LOG_DIRECTORY:logs/market-data}"
+    process-timeout: "${TRADESIM_MARKET_DATA_PROCESS_TIMEOUT:5m}"
+    scheduler:
+      enabled: ${TRADESIM_MARKET_DATA_SCHEDULER_ENABLED:false}
+      daily-bar-cron: "${TRADESIM_MARKET_DATA_SCHEDULER_DAILY_BAR_CRON:0 30 18 * * MON-FRI}"
+      zone: "${TRADESIM_MARKET_DATA_SCHEDULER_ZONE:Asia/Shanghai}"
+      lookback-trading-days: ${TRADESIM_MARKET_DATA_SCHEDULER_LOOKBACK_TRADING_DAYS:5}
   csrf:
     trusted-origins: "${TRADESIM_CSRF_TRUSTED_ORIGINS:http://localhost:5173}"
 
