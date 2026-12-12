@@ -1,5 +1,11 @@
 # TradeSim 变更记录
 
+## v0.7.0 · 2026-12-12
+
+- 个人中心增加改密表单。新密码复用注册规则，改密同时递增持久化令牌版本，所有设备需要重新登录。缺少 `ver` 的旧 JWT 失效。单令牌退出撤销保持有效。
+- 增加本人自选分页、状态、加入和移除接口。行情详情与自选列表联动，无需开户，已收藏证券的最新状态可见。
+- [增量迁移](docs/database/v0.7.0-user-watchlist.md)已在开发库和测试库完成。MySQL 8.0.46 兼容性实测通过。[最终验收](docs/testing/v0.7.0-final-release-acceptance.md) · [接口](docs/api/v0.7.0-user-watchlist-api.md) · [验收](docs/testing/v0.7.0-acceptance.md)
+
 ## v0.6.0
 
 - 登录通过 HttpOnly Cookie 签发固定 30 分钟的 HS256 JWT。账户、资金和证券行情统一使用请求级 JWT 认证，API 路径沿用 `/api/v1`。

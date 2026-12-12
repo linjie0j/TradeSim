@@ -1,8 +1,8 @@
 # TradeSim RESTful API 接口设计规范
 
-- 文档版本为 1.5，覆盖已验收的用户、证券账户、模拟资金及 v0.5.0 证券与行情查询接口。
+- 文档版本为 1.7，覆盖截至 v0.7.0 的用户、证券账户、模拟资金、证券行情和自选接口。
 - API 主版本：v1
-- 更新日期为 2026-12-11
+- 更新日期为 2026-12-12
 - 适用范围：TradeSim 后端 JSON API；未来模块按版本逐步落实。
 
 > [ADR-001](../decisions/ADR-001-session-authentication-v0.1.0.md) 确定 v0.1.0 的 Session 认证。[ADR-002](../decisions/ADR-002-business-first-development.md) 更新后续版本路线。已验收接口见 [v0.6.0 用户模块](v0.6.0-user-api.md)、[v0.3.0 模拟证券账户](v0.3.0-account-api.md)及 [v0.4.0 模拟资金](v0.4.0-fund-api.md)。
@@ -33,11 +33,11 @@
 | GET | `/api/v1/orders` | 查询集合 |
 | GET | `/api/v1/orders/{orderId}` | 查询单个资源 |
 | POST | `/api/v1/users` | 创建用户（注册） |
-| PUT | `/api/v1/watchlists/{id}` | 完整替换示例 |
-| PATCH | `/api/v1/users/me` | 部分更新示例，后续版本 |
-| DELETE | `/api/v1/watchlist-items/{id}` | 删除资源示例 |
+| PUT | `/api/v1/watchlist/me/items/{securityId}` | 加入本人自选 |
+| PATCH | `/api/v1/users/me/password` | 修改登录密码 |
+| DELETE | `/api/v1/watchlist/me/items/{securityId}` | 移除本人自选 |
 | POST | `/api/v1/auth/login` | 登录并签发 JWT Cookie |
-| POST | `/api/v1/auth/logout` | 销毁会话，幂等成功 |
+| POST | `/api/v1/auth/logout` | 撤销当前 JWT，幂等成功 |
 | POST | `/api/v1/accounts` | 申请模拟证券账户 |
 | GET | `/api/v1/accounts/me` | 查询本人账户 |
 | PATCH | `/api/v1/accounts/me` | 修改本人账户名称，相同名称幂等成功 |
@@ -55,7 +55,7 @@
 
 GET 不改变业务状态，不传 JSON 请求体。GET、PUT、DELETE 具有幂等语义；POST、PATCH 不默认保证幂等。重复 DELETE 可返回不同状态码，但目标资源最终均不存在。金融业务不得通过通用 DELETE 删除订单、成交或资金流水来表达撤单、冲正等业务动作。
 
-路径参数定位资源；查询参数用于过滤、排序、分页；JSON 请求体用于提交字段；v0.1.0 认证凭证通过 Cookie 请求头传递。示例：`GET /api/v1/orders?page=1&pageSize=20&status=PENDING`。
+路径参数定位资源；查询参数用于过滤、排序、分页；JSON 请求体用于提交字段；JWT 认证凭证通过 Cookie 请求头传递。示例：`GET /api/v1/orders?page=1&pageSize=20&status=PENDING`。
 
 ## 3. HTTP 状态码与 Result
 
@@ -112,6 +112,7 @@ HTTP 状态表达协议层面的处理结果，`Result.code` 表达应用层结�
 | 1010 | 405 | 请求方法不支持 |
 | 1011 | 415 | 请求媒体类型不支持 |
 | 1012 | 429 | 请求过于频繁（后续限流） |
+| 1013 | 400 | 当前密码不正确 |
 | 1098 | 503 | 服务暂不可用 |
 | 1099 | 500 | 系统内部错误 |
 | 2001 | 409 | 模拟证券账户已存在 |
@@ -130,6 +131,7 @@ HTTP 状态表达协议层面的处理结果，`Result.code` 表达应用层结�
 | 3006 | 400 | 证券分页参数无效 |
 | 3007 | 400 | 行情查询范围不能超过 366 个自然日 |
 | 3008 | 400 | 证券筛选参数无效 |
+| 3009 | 409 | 该证券当前不可加入自选 |
 
 保留现有枚举名称、编号和 message；TOKEN_MISSING 和 TOKEN_INVALID 分别表达缺失和无效的 JWT Cookie。2001–2008 由已验收的账户及资金接口使用。后续模块按号段分配：2000–2999 账户与资金；3000–3999 证券与行情；4000–4999 委托与成交；5000–5999 持仓与资产；6000–6999 清算对账；7000–7999 风控；8000–8999 运营管理。公共错误复用已有 code，不按模块重复定义。
 
@@ -162,13 +164,13 @@ F003、F004 专用 JSON 校验将未知字段、类型不符、字段值为显�
 Set-Cookie: TRADESIM_ACCESS_TOKEN=<jwt>; Path=/api/v1; Max-Age=1800; Secure; HttpOnly; SameSite=Lax
 ```
 
-所有原有受保护接口均校验签名、Claims、MySQL 撤销状态和实时账户状态。身份从已验证的 `sub` 得到。身份字段使用十进制字符串承载用户 ID。请求通过 Cookie 传输凭证，原 `JSESSIONID` 在 v0.6.0 作为未知 Cookie 处理。
+所有受保护接口均校验签名、Claims、MySQL 撤销状态和实时账户状态。v0.7.0 要求整数 `ver` 与用户当前 `token_version` 一致，缺失或不符返回 401/1007。改密成功后此前所有令牌失效。身份从已验证的 `sub` 得到。身份字段使用十进制字符串承载用户 ID。请求通过 Cookie 传输凭证，原 `JSESSIONID` 在 v0.6.0 作为未知 Cookie 处理。
 
 退出接口接收可选 JWT。有效 JWT 先持久化撤销，再通过同属性、`Max-Age=0` 的 Cookie 清除。缺失、过期或无效的单个 Cookie 返回幂等成功。密码、哈希、JWT 和密钥禁止进入业务日志、URL 和 JSON 响应。[用户 API](v0.6.0-user-api.md)
 
 ### 5.2 写请求 Origin 校验
 
-v0.3.0 对 `/api/v1/**` 的非安全方法统一进行 CSRF Origin 校验，覆盖注册、登录、退出、模拟证券账户写操作及资金接口 F001、F003、F004。GET、HEAD、OPTIONS、TRACE 保持原有处理。请求必须携带且仅携带一个与服务端白名单精确匹配的 `Origin`。缺失、`null`、重复、合并值、异常格式及未列出的来源统一返回 HTTP 403、业务码 1008、消息「权限不足」、`data: null` 和 `Cache-Control: no-store`。拒绝发生在 JWT 验证、请求体验证和业务执行前。
+自 v0.3.0 起对 `/api/v1/**` 的非安全方法统一进行 CSRF Origin 校验，覆盖注册、登录、退出、模拟证券账户写操作、资金接口 F001、F003、F004、改密和自选写入。GET、HEAD、OPTIONS、TRACE 保持原有处理。请求必须携带且仅携带一个与服务端白名单精确匹配的 `Origin`。缺失、`null`、重复、合并值、异常格式及未列出的来源统一返回 HTTP 403、业务码 1008、消息「权限不足」、`data: null` 和 `Cache-Control: no-store`。拒绝发生在 JWT 验证、请求体验证和业务执行前。
 
 `tradesim.csrf.trusted-origins` 默认是 `http://localhost:5173`。通过 `TRADESIM_CSRF_TRUSTED_ORIGINS` 设置逗号分隔的完整 HTTP(S) Origin（协议、主机及可选端口，不含路径、尾斜杠或通配符）。匹配区分协议、主机和端口，也不读取请求 Host 或转发头作为白名单来源。此配置不开放 CORS。
 
@@ -206,30 +208,34 @@ v0.3.0 对 `/api/v1/**` 的非安全方法统一进行 CSRF Origin 校验，覆�
 
 ## 8. 已实现模块
 
-### v0.1.0 用户模块
+### v0.6.0 用户模块
 
-以下接口的完整契约见 `v0.1.0-user-api.md`：
+以下接口的完整契约见 [用户 API](v0.6.0-user-api.md)：
 
 | 方法 | 路径 | 认证 | 功能 |
 |---|---|---|---|
 | POST | `/api/v1/users` | 否 | 创建平台用户（注册），201 |
 | POST | `/api/v1/auth/login` | 否 | 登录，200 |
-| GET | `/api/v1/users/me` | JSESSIONID Cookie | 查询当前用户，200 |
-| POST | `/api/v1/auth/logout` | 可选 Session | 退出，200（幂等） |
+| GET | `/api/v1/users/me` | JWT Cookie | 查询当前用户，200 |
+| POST | `/api/v1/auth/logout` | 可选 JWT | 退出，200（幂等） |
 
 注册不创建证券账户，不发放模拟资金；默认角色和状态由后端设置；用户资料响应只包含允许展示的字段。不提供用户管理 CRUD、分页、资金交易等尚未开放的接口。
 
 ### v0.3.0 模拟证券账户
 
-A001–A004 均使用 Session Cookie 和 `Cache-Control: no-store`。改名与销户成功统一返回 HTTP 200 和 `{"code":0,"message":"success","data":null}`，销户请求体为空。账户名称的长度按 Java `strip()` 后的 UTF-16 代码单元计算。已销户记录可查，重复销户幂等，禁止改名和重新开户。详见 [账户 API](v0.3.0-account-api.md)。
+A001–A004 均使用 JWT Cookie 和 `Cache-Control: no-store`。改名与销户成功统一返回 HTTP 200 和 `{"code":0,"message":"success","data":null}`，销户请求体为空。账户名称的长度按 Java `strip()` 后的 UTF-16 代码单元计算。已销户记录可查，重复销户幂等，禁止改名和重新开户。详见 [账户 API](v0.3.0-account-api.md)。
 
 ### v0.4.0 模拟资金
 
-F001–F005 均要求 Session Cookie，响应带 `Cache-Control: no-store`。F001、F003、F004 要求可信 Origin。F002 和 F005 支持查询已销户账户的资金历史。详见 [资金 API](v0.4.0-fund-api.md)。
+F001–F005 均要求 JWT Cookie，响应带 `Cache-Control: no-store`。F001、F003、F004 要求可信 Origin。F002 和 F005 支持查询已销户账户的资金历史。详见 [资金 API](v0.4.0-fund-api.md)。
 
 ### v0.5.0 证券信息与行情
 
-已提供 S001–S004 只读接口，覆盖普通证券列表、证券详情、最新日线及有界历史日线。四个接口沿用 Session 认证。[证券与行情查询 API](v0.5.0-security-market-api.md)及[市场数据开发进度](../product/v0.5.0-market-data-development.md)
+已提供 S001–S004 只读接口，覆盖普通证券列表、证券详情、最新日线及有界历史日线。四个接口使用 JWT Cookie 认证。[证券与行情查询 API](v0.5.0-security-market-api.md)及[市场数据开发进度](../product/v0.5.0-market-data-development.md)
+
+### v0.7.0 用户安全与自选证券
+
+U005 使用 PATCH 修改本人密码，W001–W004 提供分页查询、状态查询、幂等加入和移除。统一使用 JWT Cookie，写入要求可信 Origin。[接口契约](v0.7.0-user-watchlist-api.md) · [OpenAPI](v0.7.0-user-watchlist-api.openapi.json)
 
 ## 9. 文档与验收规范
 

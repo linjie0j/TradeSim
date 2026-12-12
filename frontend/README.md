@@ -1,12 +1,12 @@
 # TradeSim 前端
 
-Vue 3 前端提供用户注册、登录、工作台、模拟证券账户、模拟资金管理，以及 v0.5.0 证券行情列表和详情。行情页面调用 S001–S004，展示开发库证券、最新日线、历史日线图表和表格。前端包与工作台版本为 0.5.0。第七批最终验收为 PASS，浏览器交互由项目负责人验收。详见[验收报告](../docs/testing/v0.5.0-stage7-frontend-acceptance.md)。
+Vue 3 前端 v0.7.0 支持用户注册、登录、个人中心改密、模拟证券账户、资金管理、证券行情和自选。改密后清除内存身份并返回登录页。确认密码只用于本地校验，密码不会写入浏览器存储。
 
 ## 环境与运行
 
 本地验收使用 Node.js 22.14.0、npm 10.9.2、Vue 3.5.47、Vite 8.4.1、Vue Router 4.6.5、Axios 1.22.0 和 Element Plus 2.14.9。
 
-先按[项目 README](../README.md)初始化 MySQL、配置 `DB_PASSWORD` 并启动 Spring Boot 后端。保持后端在 http://localhost:8080 运行，在 `frontend/` 中运行以下命令。
+先按[项目 README](../README.md)初始化 MySQL、完成目标库迁移，配置 `DB_PASSWORD` 与 `TRADESIM_JWT_SECRET` 并启动 Spring Boot 后端。开发库尚未获批迁移时仅使用隔离测试服务。保持后端在 http://localhost:8080 运行，在 `frontend/` 中运行以下命令。
 
 ```bash
 npm ci
@@ -26,9 +26,10 @@ npm run dev
 | `/home` | 首页与工作台 |
 | `/account` | 模拟证券账户，支持开户、查询、改名、销户和历史查看 |
 | `/funds` | 资金初始化、模拟转入转出、余额、分页流水及待确认请求恢复 |
-| `/profile` | 只读个人中心与退出入口 |
+| `/profile` | 基本资料、修改密码与退出入口 |
+| `/watchlist` | 自选分页、详情和移除 |
 | `/market` | 服务端分页证券列表、代码/名称搜索、交易所与板块筛选 |
-| `/market/:securityId` | 证券详情、最新行情、日期范围内日 K 线与历史行情表格 |
+| `/market/:securityId` | 证券详情、自选状态与增删、最新行情、日期范围内日 K 线与历史行情表格 |
 | `/unavailable` | 身份验证异常提示 |
 
 首页根据本人账户及资金状态提供开户、初始化、资金管理和历史查询入口。证券行情列表已开放，委托和持仓入口仍处于禁用状态。
@@ -36,6 +37,10 @@ npm run dev
 资金页按真实用户 ID 和证券账户 ID 将待确认业务存入本标签页的 `sessionStorage`。结果未知时可回到原账户用原 UUID、金额和操作类型主动重试。确认成功后通过 F002 和 F005 获取实际余额及流水。同一浏览器的标签页共享认证 Cookie，身份查询和资金写入分别使用独立 HTTP 请求。
 
 销户前核对资金状态和待确认记录。账户可在未初始化或可用与冻结资金均为零时申请销户，最终由 A004 判定。
+
+## 本地测试
+
+在 frontend 目录执行 `node --test src/utils/*.test.js` 和 `npm run build`。浏览器写入验收仅使用隔离测试用户，避免在开发库创建或变更业务记录。见[本轮验收记录](../docs/testing/v0.7.0-acceptance.md)。
 
 ## 目录
 
