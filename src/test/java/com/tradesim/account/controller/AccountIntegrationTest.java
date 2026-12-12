@@ -6,6 +6,7 @@ import com.tradesim.user.entity.SysUser;
 import com.tradesim.user.mapper.UserMapper;
 import com.tradesim.user.service.UserService;
 import com.tradesim.testing.IsolatedDatabaseTest;
+import com.tradesim.testing.JwtCookieFixtures;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -50,7 +51,7 @@ import static org.junit.jupiter.api.Assertions.*;
 @IsolatedDatabaseTest
 @SpringBootTest(
         webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
-        properties = "server.servlet.session.cookie.secure=false"
+        properties = "tradesim.jwt.cookie-secure=false"
 )
 class AccountIntegrationTest {
 
@@ -65,6 +66,8 @@ class AccountIntegrationTest {
 
     @Autowired
     private AccountMapper accountMapper;
+
+    private final JwtCookieFixtures jwtCookies = new JwtCookieFixtures();
 
     @Autowired
     private JdbcTemplate jdbcTemplate;
@@ -122,6 +125,7 @@ class AccountIntegrationTest {
      */
     @AfterEach
     void cleanUp() {
+        jwtCookies.cleanUp(jdbcTemplate);
 
         if (createdUsers.isEmpty()) {
             return;
@@ -185,7 +189,7 @@ class AccountIntegrationTest {
     }
 
     /**
-     * 使用真实登录接口获取 JSESSIONID。
+     * 使用真实登录接口获取 TRADESIM_ACCESS_TOKEN。
      */
     private String login(String username) throws Exception {
 
@@ -205,14 +209,14 @@ class AccountIntegrationTest {
 
         assertResponse(response, 200, 0);
 
-        return response.headers()
+        return jwtCookies.track(response.headers()
                 .allValues("Set-Cookie")
                 .stream()
                 .filter(value ->
-                        value.startsWith("JSESSIONID="))
+                        value.startsWith("TRADESIM_ACCESS_TOKEN="))
                 .findFirst()
                 .orElseThrow()
-                .split(";", 2)[0];
+                .split(";", 2)[0]);
     }
 
     /**
@@ -565,7 +569,7 @@ class AccountIntegrationTest {
                 1006
         );
 
-        String invalidCookie = "JSESSIONID=invalid-session";
+        String invalidCookie = "TRADESIM_ACCESS_TOKEN=invalid-session";
 
         assertResponse(
                 send(
@@ -1007,7 +1011,7 @@ class AccountIntegrationTest {
                 401, 1006);
         assertResponse(send("POST", ACCOUNT_CLOSE_URL, null, null), 401, 1006);
 
-        String invalidCookie = "JSESSIONID=invalid-session";
+        String invalidCookie = "TRADESIM_ACCESS_TOKEN=invalid-session";
         assertResponse(send(
                 "PATCH", ACCOUNT_ME_URL, renameBody("新名称"), invalidCookie
         ), 401, 1007);

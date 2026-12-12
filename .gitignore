@@ -37,6 +37,8 @@ build/
 .env.*
 !.env.example
 application-local.yml
+# Versioned local HTTP profile. Signing keys are supplied via environment variables.
+!/src/main/resources/application-local.yml
 application-local.yaml
 application-local.properties
 

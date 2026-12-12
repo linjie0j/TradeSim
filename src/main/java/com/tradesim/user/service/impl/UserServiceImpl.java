@@ -491,7 +491,7 @@ public class UserServiceImpl implements UserService {
      * 6. 返回认证成功的用户 ID。
      *
      * 本方法只负责业务层身份验证，
-     * Session 由 Controller 在验证成功后创建。
+     * Controller 在凭据验证成功后签发 JWT。
      *
      * @param request 用户登录请求
      * @return 认证成功的用户 ID
@@ -622,7 +622,7 @@ public class UserServiceImpl implements UserService {
      * 每次查询都从数据库读取最新用户状态，
      * 防止已经停用的用户继续访问受保护接口。
      *
-     * 本方法不直接操作 HttpSession，
+     * 本方法与 HTTP 请求无关，
      * 会话失效由 Controller 层负责。
      *
      * @param userId 服务端认证获得的用户 ID

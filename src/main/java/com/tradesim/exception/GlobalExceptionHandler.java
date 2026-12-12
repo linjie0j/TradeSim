@@ -222,7 +222,7 @@ public class GlobalExceptionHandler {
      * 根据统一错误码及指定响应头构建错误响应。
      *
      * 所有错误响应禁止缓存。
-     * HTTP 401 使用 v0.1.0 Session 身份认证约定。
+     * HTTP 401 使用 Cookie 身份认证约定。
      */
     private ResponseEntity<Result<Void>> buildResponse(
             ErrorCode errorCode,
@@ -231,12 +231,12 @@ public class GlobalExceptionHandler {
         // 所有统一错误响应禁止缓存。
         headers.setCacheControl(CacheControl.noStore());
 
-        // 为身份认证失败补充 Session challenge。
+        // 为身份认证失败补充 Cookie challenge。
         if (errorCode.getHttpStatus() == 401) {
 
             headers.set(
                     HttpHeaders.WWW_AUTHENTICATE,
-                    "Session realm=\"TradeSim\""
+                    "Cookie realm=\"TradeSim\""
             );
         }
 

@@ -10,7 +10,7 @@ import lombok.NoArgsConstructor;
  * 模拟证券账户开户请求 DTO。
  *
  * 客户端只允许提供账户名称。
- * 用户ID来自服务端 Session，
+ * 用户ID来自已认证的请求身份，
  * 账户状态及其他字段由后端决定。
  */
 @Getter

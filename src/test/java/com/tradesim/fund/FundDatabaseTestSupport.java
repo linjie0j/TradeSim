@@ -1,5 +1,6 @@
 package com.tradesim.fund;
 
+import com.tradesim.testing.JwtCookieFixtures;
 import com.tradesim.account.dto.OpenAccountRequest;
 import com.tradesim.account.service.AccountService;
 import com.tradesim.fund.service.FundService;
@@ -29,6 +30,8 @@ abstract class FundDatabaseTestSupport {
     @Autowired AccountService accountService;
     @Autowired FundService fundService;
     @Autowired private UserService userService;
+
+    protected final JwtCookieFixtures jwtCookies = new JwtCookieFixtures();
 
     private final List<TestUser> users = new ArrayList<>();
 
@@ -134,6 +137,7 @@ abstract class FundDatabaseTestSupport {
 
     @AfterEach
     void cleanUpFundFixtures() {
+        jwtCookies.cleanUp(jdbc);
         for (TestUser user : users) {
             transactions.executeWithoutResult(status -> {
                 List<Long> accountIds = jdbc.queryForList("""

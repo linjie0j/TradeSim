@@ -4,7 +4,7 @@ import com.tradesim.pojo.Result;
 
 import com.tradesim.user.dto.RegisterRequest;
 import com.tradesim.user.service.UserService;
-import com.tradesim.user.session.SessionAuthHelper;
+import com.tradesim.user.auth.RequestAuthHelper;
 import com.tradesim.user.vo.UserInfoVO;
 
 import jakarta.servlet.http.HttpServletRequest;
@@ -27,7 +27,7 @@ import org.springframework.web.bind.annotation.RestController;
  * 用户模块控制层。
  *
  * 负责用户注册及当前用户信息查询。
- * 公共 Session 身份认证逻辑由 SessionAuthHelper 负责。
+ * 公共 JWT 身份认证逻辑由 RequestAuthHelper 负责。
  */
 @RestController
 @RequestMapping("/api/v1/users")
@@ -36,7 +36,7 @@ public class UserController {
 
     private final UserService userService;
 
-    private final SessionAuthHelper sessionAuthHelper;
+    private final RequestAuthHelper requestAuthHelper;
 
     /**
      * 注册新用户。
@@ -71,9 +71,9 @@ public class UserController {
     public ResponseEntity<Result<UserInfoVO>> getCurrentUser(
             HttpServletRequest request) {
 
-        // 复用公共 Session 认证逻辑
+        // 复用公共 JWT 认证逻辑
         UserInfoVO userInfo =
-                sessionAuthHelper.requireCurrentUser(request);
+                requestAuthHelper.requireCurrentUser(request);
 
         return ResponseEntity
                 .ok()

@@ -10,7 +10,7 @@ import com.tradesim.fund.vo.FundFlowVO;
 import com.tradesim.fund.vo.FundFlowPageVO;
 
 import com.tradesim.pojo.Result;
-import com.tradesim.user.session.SessionAuthHelper;
+import com.tradesim.user.auth.RequestAuthHelper;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
@@ -41,7 +41,7 @@ import java.util.regex.Pattern;
 public class FundController {
 
     private final FundService fundService;
-    private final SessionAuthHelper sessionAuthHelper;
+    private final RequestAuthHelper requestAuthHelper;
 
 
     // ==================== 参数常量 ====================
@@ -73,7 +73,7 @@ public class FundController {
             HttpServletRequest request) {
 
         Long userId =
-                sessionAuthHelper.requireUserId(request);
+                requestAuthHelper.requireUserId(request);
 
         fundService.initializeFunds(userId);
 
@@ -94,7 +94,7 @@ public class FundController {
             HttpServletRequest request) {
 
         Long userId =
-                sessionAuthHelper.requireUserId(request);
+                requestAuthHelper.requireUserId(request);
 
         FundAccountVO fundAccount =
                 fundService.getMyFunds(userId);
@@ -116,7 +116,7 @@ public class FundController {
 
         // 1. 获取可信用户身份
         Long userId =
-                sessionAuthHelper.requireUserId(request);
+                requestAuthHelper.requireUserId(request);
 
         // 2. 获取并校验幂等请求标识
         String requestId =
@@ -146,7 +146,7 @@ public class FundController {
             @Valid @RequestBody FundTransferRequest body) {
 
         Long userId =
-                sessionAuthHelper.requireUserId(request);
+                requestAuthHelper.requireUserId(request);
 
         String requestId =
                 requireIdempotencyKey(request);
@@ -172,7 +172,7 @@ public class FundController {
 
         // 1. 获取可信用户身份
         Long userId =
-                sessionAuthHelper.requireUserId(request);
+                requestAuthHelper.requireUserId(request);
 
         // 2. 解析并校验分页参数
         int page = parsePageParameter(

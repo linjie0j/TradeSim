@@ -29,7 +29,7 @@ import static org.junit.jupiter.api.Assertions.*;
 
 @IsolatedDatabaseTest
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {
-        "server.address=127.0.0.1", "server.servlet.session.cookie.secure=false",
+        "server.address=127.0.0.1", "tradesim.jwt.cookie-secure=false",
         "tradesim.csrf.trusted-origins=" + ORIGIN
 })
 class FundBatchTwoHttpTest extends FundBatchTwoTestSupport {
@@ -205,7 +205,7 @@ class FundBatchTwoHttpTest extends FundBatchTwoTestSupport {
         var before = snapshot(fixture.accountId());
         for (String path : List.of(DEPOSIT, WITHDRAW)) {
             assertError(transfer(path, VALID, null, key()), ErrorCode.TOKEN_MISSING);
-            assertError(transfer(path, VALID, "JSESSIONID=invalid", key()), ErrorCode.TOKEN_INVALID);
+            assertError(transfer(path, VALID, "TRADESIM_ACCESS_TOKEN=invalid", key()), ErrorCode.TOKEN_INVALID);
             for (List<String> origins : List.of(List.<String>of(), List.of("null"),
                     List.of("https://untrusted.example"), List.of(ORIGIN, ORIGIN), List.of(ORIGIN + "," + ORIGIN))) {
                 assertError(send("POST", path, VALID, session.cookie(), origins, List.of(key())), ErrorCode.ACCESS_DENIED);
@@ -213,7 +213,7 @@ class FundBatchTwoHttpTest extends FundBatchTwoTestSupport {
             }
         }
         assertError(get(FLOWS, null), ErrorCode.TOKEN_MISSING);
-        assertError(get(FLOWS, "JSESSIONID=invalid"), ErrorCode.TOKEN_INVALID);
+        assertError(get(FLOWS, "TRADESIM_ACCESS_TOKEN=invalid"), ErrorCode.TOKEN_INVALID);
         assertPage(send("GET", FLOWS, null, session.cookie(), List.of("https://untrusted.example"), List.of()),
                 1, 1, 20, 1);
         var depositSession = login(fixture.user());
@@ -324,8 +324,8 @@ class FundBatchTwoHttpTest extends FundBatchTwoTestSupport {
         String credentials = json.writeValueAsString(Map.of("username", user.username(), "password", PASSWORD));
         var response = post("/api/v1/auth/login", credentials, null);
         success(response, 200);
-        return response.headers().allValues("Set-Cookie").stream()
-                .filter(header -> header.startsWith("JSESSIONID=")).findFirst().orElseThrow().split(";", 2)[0];
+        return jwtCookies.track(response.headers().allValues("Set-Cookie").stream()
+                .filter(header -> header.startsWith("TRADESIM_ACCESS_TOKEN=")).findFirst().orElseThrow().split(";", 2)[0]);
     }
 
     private HttpResponse<String> post(String path, String body, String cookie) throws Exception {
@@ -367,7 +367,7 @@ class FundBatchTwoHttpTest extends FundBatchTwoTestSupport {
     private void assertError(HttpResponse<String> response, ErrorCode error) {
         assertTrue(envelope(response, error.getHttpStatus(), error.getCode(), error.getMessage()).isNull());
         if (error.getHttpStatus() == 401) {
-            assertEquals("Session realm=\"TradeSim\"", response.headers().firstValue("WWW-Authenticate").orElseThrow());
+            assertEquals("Cookie realm=\"TradeSim\"", response.headers().firstValue("WWW-Authenticate").orElseThrow());
             assertTrue(response.headers().allValues("Set-Cookie").isEmpty());
         }
     }

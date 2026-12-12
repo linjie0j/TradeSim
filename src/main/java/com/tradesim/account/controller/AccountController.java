@@ -5,7 +5,7 @@ import com.tradesim.account.service.AccountService;
 import com.tradesim.account.vo.AccountInfoVO;
 
 import com.tradesim.pojo.Result;
-import com.tradesim.user.session.SessionAuthHelper;
+import com.tradesim.user.auth.RequestAuthHelper;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
@@ -39,7 +39,7 @@ public class AccountController {
 
     private final AccountService accountService;
 
-    private final SessionAuthHelper sessionAuthHelper;
+    private final RequestAuthHelper requestAuthHelper;
 
     /**
      * 申请模拟证券账户。
@@ -58,9 +58,9 @@ public class AccountController {
 
             HttpServletRequest httpRequest) {
 
-        // 1. 从服务端 Session 获取可信用户身份
+        // 1. 从经过认证的请求 获取可信用户身份
         Long userId =
-                sessionAuthHelper.requireUserId(httpRequest);
+                requestAuthHelper.requireUserId(httpRequest);
 
         // 2. 调用 Service 完成开户
         accountService.openAccount(userId, request);
@@ -88,7 +88,7 @@ public class AccountController {
 
         // 1. 获取当前认证用户ID
         Long userId =
-                sessionAuthHelper.requireUserId(request);
+                requestAuthHelper.requireUserId(request);
 
         // 2. 查询该用户自己的证券账户
         AccountInfoVO accountInfo =
@@ -116,9 +116,9 @@ public class AccountController {
             UpdateAccountRequest request,
             HttpServletRequest httpRequest) {
 
-        // 从服务端 Session 获取可信用户身份
+        // 从经过认证的请求 获取可信用户身份
         Long userId =
-                sessionAuthHelper.requireUserId(httpRequest);
+                requestAuthHelper.requireUserId(httpRequest);
 
         // 执行账户名称修改
         accountService.updateAccountName(userId, request);
@@ -145,7 +145,7 @@ public class AccountController {
 
         // 获取当前认证用户ID
         Long userId =
-                sessionAuthHelper.requireUserId(httpRequest);
+                requestAuthHelper.requireUserId(httpRequest);
 
         // 执行销户业务
         accountService.closeAccount(userId);

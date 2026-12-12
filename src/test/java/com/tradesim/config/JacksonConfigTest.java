@@ -31,7 +31,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
-import com.tradesim.user.session.SessionAuthHelper;
+import com.tradesim.user.auth.RequestAuthHelper;
+import com.tradesim.user.auth.JwtAuthentication;
 
 /**
  * Jackson 3 严格 JSON 配置测试。
@@ -45,7 +46,7 @@ import com.tradesim.user.session.SessionAuthHelper;
 @Import({
         JacksonConfig.class,
         GlobalExceptionHandler.class,
-        SessionAuthHelper.class
+        RequestAuthHelper.class
 })
 class JacksonConfigTest {
 
@@ -57,6 +58,9 @@ class JacksonConfigTest {
     /**
      * 模拟用户业务服务，避免测试连接数据库。
      */
+    @MockitoBean
+    private JwtAuthentication authentication;
+
     @MockitoBean
     private UserService userService;
 

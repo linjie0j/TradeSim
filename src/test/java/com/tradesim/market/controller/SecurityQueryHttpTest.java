@@ -48,7 +48,7 @@ import static org.junit.jupiter.api.Assertions.*;
 
 @IsolatedDatabaseTest
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {
-        "server.address=127.0.0.1", "server.servlet.session.cookie.secure=false",
+        "server.address=127.0.0.1", "tradesim.jwt.cookie-secure=false",
         "tradesim.csrf.trusted-origins=" + ORIGIN, "tradesim.market-data.scheduler.enabled=false"
 }, classes = {TradesimApplication.class, SecurityQueryHttpTest.FaultConfiguration.class})
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
@@ -283,7 +283,7 @@ class SecurityQueryHttpTest {
     void allEndpointsRequireExistingSession() throws Exception {
         for (String path : List.of(SECURITIES, detail(shMain), bars(shMain), bars(shMain) + "/latest")) {
             assertError(send("GET", path, null, null), TOKEN_MISSING);
-            assertError(send("GET", path, null, "JSESSIONID=expired-batch6-cookie"), TOKEN_INVALID);
+            assertError(send("GET", path, null, "TRADESIM_ACCESS_TOKEN=expired-batch6-cookie"), TOKEN_INVALID);
         }
     }
 
@@ -404,7 +404,7 @@ class SecurityQueryHttpTest {
     private String login() throws Exception {
         var response = send("POST", "/api/v1/auth/login", credentials, null);
         success(response);
-        return response.headers().allValues("Set-Cookie").stream().filter(value -> value.startsWith("JSESSIONID="))
+        return response.headers().allValues("Set-Cookie").stream().filter(value -> value.startsWith("TRADESIM_ACCESS_TOKEN="))
                 .findFirst().orElseThrow().split(";", 2)[0];
     }
 
@@ -433,7 +433,7 @@ class SecurityQueryHttpTest {
     private void assertError(HttpResponse<String> response, ErrorCode error) {
         assertTrue(envelope(response, error.getHttpStatus(), error.getCode(), error.getMessage()).isNull());
         if (error.getHttpStatus() == 401) {
-            assertEquals("Session realm=\"TradeSim\"", response.headers().firstValue("WWW-Authenticate").orElseThrow());
+            assertEquals("Cookie realm=\"TradeSim\"", response.headers().firstValue("WWW-Authenticate").orElseThrow());
         }
     }
 

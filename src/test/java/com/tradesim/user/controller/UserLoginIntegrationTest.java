@@ -1,5 +1,7 @@
 package com.tradesim.user.controller;
 
+import com.auth0.jwt.JWT;
+import com.auth0.jwt.algorithms.Algorithm;
 import com.tradesim.enums.ErrorCode;
 import com.tradesim.exception.BusinessException;
 import com.tradesim.user.dto.LoginRequest;
@@ -7,28 +9,28 @@ import com.tradesim.user.dto.RegisterRequest;
 import com.tradesim.user.entity.SysUser;
 import com.tradesim.user.mapper.UserMapper;
 import com.tradesim.user.service.UserService;
-import com.tradesim.user.session.SessionKeys;
+import com.tradesim.TradesimApplication;
 import com.tradesim.testing.IsolatedDatabaseTest;
+import com.tradesim.testing.JwtCookieFixtures;
+import com.tradesim.testing.TestDatabaseGuard;
 
 import com.zaxxer.hikari.HikariDataSource;
 
-import jakarta.servlet.SessionTrackingMode;
-import jakarta.servlet.http.HttpSession;
 
-import org.apache.catalina.Context;
-import org.apache.catalina.Manager;
-import org.apache.catalina.Session;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.SpringApplication;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.test.web.server.LocalServerPort;
-import org.springframework.boot.tomcat.TomcatWebServer;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.boot.web.server.servlet.context.ServletWebServerApplicationContext;
+import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -44,13 +46,15 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.sql.SQLTransientConnectionException;
 import java.time.Duration;
+import java.time.Instant;
+import java.util.Base64;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
 import java.time.LocalDateTime;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
-import java.util.Collections;
 import java.util.Locale;
 import java.util.Map;
-import java.util.Set;
 import java.util.UUID;
 
 import static com.tradesim.testing.TrustedOriginRequests.ORIGIN;
@@ -58,17 +62,18 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.doThrow;
 
 /**
- * 登录及 Session 集成测试。
+ * 登录及 JWT 集成测试。
  *
  * 使用真实 Web 容器、MySQL 和 BCrypt。
  * 每个测试使用独立的随机测试用户。
  *
- * 仅允许在本地开发数据库中运行。
+ * 仅允许在本地隔离测试库中运行。
  */
 @IsolatedDatabaseTest
+@ExtendWith(OutputCaptureExtension.class)
 @SpringBootTest(
         webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
-        properties = "server.servlet.session.cookie.secure=${tradesim.test.cookie.secure:false}"
+        properties = "tradesim.jwt.cookie-secure=${tradesim.test.cookie.secure:true}"
 )
 @DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
 class UserLoginIntegrationTest {
@@ -89,22 +94,24 @@ class UserLoginIntegrationTest {
     private JdbcTemplate jdbcTemplate;
 
     @Autowired
-    private ServletWebServerApplicationContext applicationContext;
-
-    @Autowired
     private PasswordEncoder passwordEncoder;
 
     @MockitoSpyBean
     private HikariDataSource dataSource;
 
-    @Value("${server.servlet.session.cookie.secure}")
+    @Value("${tradesim.jwt.cookie-secure}")
     private boolean secureCookie;
+
+    @Value("${tradesim.jwt.secret}")
+    private String jwtSecret;
 
     /**
      * 测试密码为虚构密码。
      * 保留首尾空格，用于验证登录不修改密码。
      */
     private static final String PASSWORD = " Trade1234 ";
+
+    private final JwtCookieFixtures jwtCookies = new JwtCookieFixtures();
 
     private String testUsername;
 
@@ -148,6 +155,7 @@ class UserLoginIntegrationTest {
      */
     @AfterEach
     void cleanUp() {
+        jwtCookies.cleanUp(jdbcTemplate);
 
         if (testUsername != null) {
 
@@ -264,7 +272,7 @@ class UserLoginIntegrationTest {
         if (httpStatus == 401) {
 
             assertEquals(
-                    "Session realm=\"TradeSim\"",
+                    "Cookie realm=\"TradeSim\"",
                     response.headers()
                             .firstValue("WWW-Authenticate")
                             .orElse("")
@@ -273,26 +281,27 @@ class UserLoginIntegrationTest {
     }
 
     /**
-     * 提取并验证登录响应的 JSESSIONID Cookie。
+     * 提取并验证登录响应的 TRADESIM_ACCESS_TOKEN Cookie。
      *
-     * 不将实际 Session ID 输出至测试日志。
+     * 不将实际 Token ID 输出至测试日志。
      */
-    private String getSessionCookie(
+    private String getTokenCookie(
             HttpResponse<String> response) {
 
         String header = response.headers()
                 .allValues("Set-Cookie")
                 .stream()
-                .filter(value -> value.startsWith("JSESSIONID="))
+                .filter(value -> value.startsWith("TRADESIM_ACCESS_TOKEN="))
                 .findFirst()
                 .orElseThrow(() ->
-                        new AssertionError("登录未返回 JSESSIONID")
+                        new AssertionError("登录未返回 TRADESIM_ACCESS_TOKEN")
                 );
 
         String lowerHeader = header.toLowerCase(Locale.ROOT);
 
-        assertTrue(lowerHeader.contains("; path=/"));
+        assertTrue(lowerHeader.contains("; path=/api/v1"));
         assertTrue(lowerHeader.contains("; httponly"));
+        assertTrue(lowerHeader.contains("; max-age=1800") || lowerHeader.contains("; max-age=1799"));
         assertTrue(lowerHeader.contains("; samesite=lax"));
 
         assertFalse(lowerHeader.contains("; domain="));
@@ -300,15 +309,15 @@ class UserLoginIntegrationTest {
 
         String cookie = header.split(";", 2)[0];
 
-        assertTrue(cookie.length() > "JSESSIONID=".length());
+        assertTrue(cookie.length() > "TRADESIM_ACCESS_TOKEN=".length());
 
-        return cookie;
+        return jwtCookies.track(cookie);
     }
 
     /**
-     * 验证失败登录没有签发新的 Session Cookie。
+     * 验证失败登录没有签发新的 Token Cookie。
      */
-    private void assertNoSessionCookie(
+    private void assertNoTokenCookie(
             HttpResponse<String> response) {
 
         assertFalse(
@@ -316,7 +325,7 @@ class UserLoginIntegrationTest {
                         .allValues("Set-Cookie")
                         .stream()
                         .anyMatch(value ->
-                                value.startsWith("JSESSIONID="))
+                                value.startsWith("TRADESIM_ACCESS_TOKEN="))
         );
     }
 
@@ -334,33 +343,33 @@ class UserLoginIntegrationTest {
 
         assertResponse(response, 200, 0, "success");
 
-        getSessionCookie(response);
+        getTokenCookie(response);
     }
 
     /**
-     * T02：已有会话再次正确登录时更新 Session ID。
+     * T02：已有会话再次正确登录时更新 Token ID。
      */
     @Test
-    void testSessionIdRotation() throws Exception {
+    void testTokenIdRotation() throws Exception {
 
         HttpResponse<String> first =
                 sendLogin(testUsername, PASSWORD, null);
 
         assertResponse(first, 200, 0, "success");
 
-        String oldCookie = getSessionCookie(first);
+        String oldCookie = getTokenCookie(first);
 
         HttpResponse<String> second =
                 sendLogin(testUsername, PASSWORD, oldCookie);
 
         assertResponse(second, 200, 0, "success");
 
-        String newCookie = getSessionCookie(second);
+        String newCookie = getTokenCookie(second);
 
         // 不使用可能在失败时打印完整 Cookie 的断言。
         assertFalse(
                 oldCookie.equals(newCookie),
-                "再次登录后必须更新 Session ID"
+                "再次登录后必须更新 Token ID"
         );
     }
 
@@ -380,7 +389,7 @@ class UserLoginIntegrationTest {
                 "用户名或密码错误"
         );
 
-        assertNoSessionCookie(wrongPassword);
+        assertNoTokenCookie(wrongPassword);
 
         // 生成与当前测试用户不同的用户名。
         String missingUsername = "x" + testUsername;
@@ -397,7 +406,7 @@ class UserLoginIntegrationTest {
                 "用户名或密码错误"
         );
 
-        assertNoSessionCookie(missingUser);
+        assertNoTokenCookie(missingUser);
     }
 
     /**
@@ -422,14 +431,14 @@ class UserLoginIntegrationTest {
                 "用户名或密码错误"
         );
 
-        assertNoSessionCookie(wrongPassword);
+        assertNoTokenCookie(wrongPassword);
 
         HttpResponse<String> disabled =
                 sendLogin(testUsername, PASSWORD, null);
 
         assertResponse(disabled, 403, 1005, "用户已停用");
 
-        assertNoSessionCookie(disabled);
+        assertNoTokenCookie(disabled);
     }
 
     /**
@@ -458,7 +467,7 @@ class UserLoginIntegrationTest {
                     sendRawLogin(json, null);
 
             assertResponse(response, 400, 1001, "参数校验失败");
-            assertNoSessionCookie(response);
+            assertNoTokenCookie(response);
         }
 
         HttpResponse<String> invalidType = sendRawLogin(
@@ -467,13 +476,13 @@ class UserLoginIntegrationTest {
         );
 
         assertResponse(invalidType, 400, 1002, "JSON 格式错误");
-        assertNoSessionCookie(invalidType);
+        assertNoTokenCookie(invalidType);
 
         HttpResponse<String> malformedJson =
                 sendRawLogin("{", null);
 
         assertResponse(malformedJson, 400, 1002, "JSON 格式错误");
-        assertNoSessionCookie(malformedJson);
+        assertNoTokenCookie(malformedJson);
     }
 
     /**
@@ -500,7 +509,7 @@ class UserLoginIntegrationTest {
                     response, 401, 1004, "用户名或密码错误"
             );
 
-            assertNoSessionCookie(response);
+            assertNoTokenCookie(response);
         }
 
         // 模拟历史账户，验证恰好 72 字节且不符合注册强度的密码仍能登录。
@@ -511,7 +520,7 @@ class UserLoginIntegrationTest {
         ));
         HttpResponse<String> legacyLogin = sendLogin(testUsername, legacyPassword, null);
         assertResponse(legacyLogin, 200, 0, "success");
-        getSessionCookie(legacyLogin);
+        getTokenCookie(legacyLogin);
 
         String[] invalidInputs = {
                 "a".repeat(73),
@@ -525,7 +534,7 @@ class UserLoginIntegrationTest {
                     sendLogin(testUsername, password, null);
 
             assertResponse(response, 400, 1001, "参数校验失败");
-            assertNoSessionCookie(response);
+            assertNoTokenCookie(response);
         }
     }
 
@@ -540,100 +549,22 @@ class UserLoginIntegrationTest {
 
         assertResponse(successful, 200, 0, "success");
 
-        String cookie = getSessionCookie(successful);
+        String cookie = getTokenCookie(successful);
 
         HttpResponse<String> failed =
                 sendLogin(testUsername, "Wrong1234", cookie);
 
         assertResponse(failed, 401, 1004, "用户名或密码错误");
 
-        assertNoSessionCookie(failed);
+        assertNoTokenCookie(failed);
     }
 
-    /**
-     * T08：直接验证 Controller 的 Session 属性，
-     * 以及密码错误时原有认证会话保持不变。
-     *
-     * 使用模拟 Servlet 请求，但业务 Service 和数据库是真实的。
-     */
     @Test
-    void testSessionAttributesAndFailedLogin() {
-
-        MockHttpServletRequest request =
-                new MockHttpServletRequest();
-
-        // 未登录时密码错误，不得创建 Session。
-        BusinessException initialFailure = assertThrows(
-                BusinessException.class,
-                () -> authController.login(
-                        createRequest(testUsername, "Wrong1234"),
-                        request
-                )
-        );
-
-        assertEquals(
-                ErrorCode.INVALID_CREDENTIALS,
-                initialFailure.getErrorCode()
-        );
-
+    void correctLoginIssuesCookieWithoutCreatingToken() {
+        var request = new MockHttpServletRequest();
+        var response = authController.login(createRequest(testUsername, PASSWORD), request);
+        assertTrue(response.getHeaders().getFirst("Set-Cookie").startsWith("TRADESIM_ACCESS_TOKEN="));
         assertNull(request.getSession(false));
-
-        // 正确登录，创建认证会话。
-        authController.login(
-                createRequest(testUsername, PASSWORD),
-                request
-        );
-
-        HttpSession session = request.getSession(false);
-
-        assertNotNull(session);
-
-        Long expectedUserId = userMapper
-                .findByUsername(testUsername)
-                .getId();
-
-        Object actualUserId =
-                session.getAttribute(SessionKeys.USER_ID);
-
-        assertInstanceOf(Long.class, actualUserId);
-        assertEquals(expectedUserId, actualUserId);
-
-        // Session 中只能保存必要的用户 ID。
-        assertEquals(
-                1,
-                Collections.list(session.getAttributeNames()).size()
-        );
-
-        String sessionId = session.getId();
-
-        // 已登录情况下再次输入错误密码。
-        BusinessException failure = assertThrows(
-                BusinessException.class,
-                () -> authController.login(
-                        createRequest(testUsername, "Wrong1234"),
-                        request
-                )
-        );
-
-        assertEquals(
-                ErrorCode.INVALID_CREDENTIALS,
-                failure.getErrorCode()
-        );
-
-        // 原会话对象、会话 ID 和认证用户身份均不改变。
-        assertSame(session, request.getSession(false));
-
-        assertTrue(
-                sessionId.equals(session.getId()),
-                "失败登录不应更新已有 Session ID"
-        );
-
-        assertEquals(
-                expectedUserId,
-                session.getAttribute(SessionKeys.USER_ID)
-        );
-
-        session.invalidate();
     }
 
     /**
@@ -643,7 +574,7 @@ class UserLoginIntegrationTest {
      * Cookie 由调用方显式提供，避免自动 Cookie 管理
      * 干扰缺少凭证及旧凭证重放测试。
      */
-    private HttpResponse<String> sendSessionRequest(
+    private HttpResponse<String> sendTokenRequest(
             String method,
             String path,
             String cookie) throws Exception {
@@ -682,19 +613,19 @@ class UserLoginIntegrationTest {
 
         assertResponse(response, 200, 0, "success");
 
-        return getSessionCookie(response);
+        return getTokenCookie(response);
     }
 
     /**
      * 验证当前用户查询失败时的响应。
      *
-     * 认证失败不得创建新的 Session。
+     * 认证失败不得创建新的 Token。
      */
     private void assertMeFailure(
             String cookie,
             ErrorCode errorCode) throws Exception {
 
-        HttpResponse<String> response = sendSessionRequest(
+        HttpResponse<String> response = sendTokenRequest(
                 "GET",
                 "/api/v1/users/me",
                 cookie
@@ -707,7 +638,7 @@ class UserLoginIntegrationTest {
                 errorCode.getMessage()
         );
 
-        assertNoSessionCookie(response);
+        assertNoTokenCookie(response);
     }
 
     /**
@@ -718,7 +649,7 @@ class UserLoginIntegrationTest {
             String path,
             String expectedUsername) throws Exception {
 
-        HttpResponse<String> response = sendSessionRequest(
+        HttpResponse<String> response = sendTokenRequest(
                 "GET",
                 path,
                 cookie
@@ -801,7 +732,7 @@ class UserLoginIntegrationTest {
     private void assertLogoutSuccess(
             String cookie) throws Exception {
 
-        HttpResponse<String> response = sendSessionRequest(
+        HttpResponse<String> response = sendTokenRequest(
                 "POST",
                 "/api/v1/auth/logout",
                 cookie
@@ -809,19 +740,19 @@ class UserLoginIntegrationTest {
 
         assertResponse(response, 200, 0, "success");
 
-        // 必须发送 JSESSIONID 删除指令，
+        // 必须发送 TRADESIM_ACCESS_TOKEN 删除指令，
         // 且 Cookie 作用域与登录时一致。
         long deletionCount = response.headers()
                 .allValues("Set-Cookie")
                 .stream()
-                .filter(value -> value.startsWith("JSESSIONID="))
+                .filter(value -> value.startsWith("TRADESIM_ACCESS_TOKEN="))
                 .filter(value -> {
 
                     String header = value.toLowerCase(Locale.ROOT);
 
-                    return header.startsWith("jsessionid=;")
+                    return header.startsWith("tradesim_access_token=;")
                             && header.contains("max-age=0")
-                            && header.contains("; path=/")
+                            && header.contains("; path=/api/v1")
                             && header.contains("; httponly")
                             && header.contains("; samesite=lax")
                             && !header.contains("; domain=")
@@ -839,7 +770,7 @@ class UserLoginIntegrationTest {
         long sessionCookieCount = response.headers()
                 .allValues("Set-Cookie")
                 .stream()
-                .filter(value -> value.startsWith("JSESSIONID="))
+                .filter(value -> value.startsWith("TRADESIM_ACCESS_TOKEN="))
                 .count();
 
         assertEquals(1L, sessionCookieCount);
@@ -887,7 +818,7 @@ class UserLoginIntegrationTest {
      * T10：区分缺少凭证与无效凭证。
      */
     @Test
-    void testMissingAndInvalidSession() throws Exception {
+    void testMissingAndInvalidToken() throws Exception {
 
         // 未携带 Cookie。
         assertMeFailure(
@@ -897,13 +828,13 @@ class UserLoginIntegrationTest {
 
         // 携带空 Cookie。
         assertMeFailure(
-                "JSESSIONID=",
+                "TRADESIM_ACCESS_TOKEN=",
                 ErrorCode.TOKEN_MISSING
         );
 
-        // 携带无法匹配真实 Session 的随机凭证。
+        // 携带无法匹配真实 Token 的随机凭证。
         assertMeFailure(
-                "JSESSIONID=" + UUID.randomUUID(),
+                "TRADESIM_ACCESS_TOKEN=" + UUID.randomUUID(),
                 ErrorCode.TOKEN_INVALID
         );
     }
@@ -913,7 +844,7 @@ class UserLoginIntegrationTest {
      * 必须拒绝访问并销毁对应认证会话。
      */
     @Test
-    void testDisabledAndDeletedUserSession() throws Exception {
+    void testDisabledAndDeletedUserToken() throws Exception {
 
         String cookie = loginAndGetCookie(testUsername);
 
@@ -939,7 +870,7 @@ class UserLoginIntegrationTest {
                 )
         );
 
-        // 账户恢复正常后，旧 Session 仍然不能恢复使用。
+        // 账户恢复正常后，旧 Token 仍然不能恢复使用。
         assertMeFailure(cookie, ErrorCode.TOKEN_INVALID);
 
         // 重新登录获得新会话。
@@ -958,7 +889,6 @@ class UserLoginIntegrationTest {
         assertMeFailure(newCookie, ErrorCode.TOKEN_INVALID);
 
         assertMeFailure(newCookie, ErrorCode.TOKEN_INVALID);
-        assertNull(findContainerSession(newCookie), "删除用户后的认证会话必须从容器移除");
     }
 
     /**
@@ -990,15 +920,15 @@ class UserLoginIntegrationTest {
         assertLogoutSuccess(null);
 
         assertLogoutSuccess(
-                "JSESSIONID=" + UUID.randomUUID()
+                "TRADESIM_ACCESS_TOKEN=" + UUID.randomUUID()
         );
     }
 
     /**
-     * T13：真实 HTTP Session ID 更新及失败登录状态保持。
+     * T13：真实 HTTP Token ID 更新及失败登录状态保持。
      */
     @Test
-    void testSessionRotationAndPreservation() throws Exception {
+    void testTokenRotationAndPreservation() throws Exception {
 
         String oldCookie = loginAndGetCookie(testUsername);
 
@@ -1008,20 +938,20 @@ class UserLoginIntegrationTest {
 
         assertResponse(loginResponse, 200, 0, "success");
 
-        String newCookie = getSessionCookie(loginResponse);
+        String newCookie = getTokenCookie(loginResponse);
 
         assertFalse(
                 oldCookie.equals(newCookie),
-                "重新登录必须更新 Session ID"
+                "重新登录必须更新 Token ID"
         );
 
-        // 旧 Session ID 必须失效。
+        // 旧 Token ID 必须失效。
         assertMeFailure(
                 oldCookie,
                 ErrorCode.TOKEN_INVALID
         );
 
-        // 新 Session ID 可以正常使用。
+        // 新 Token ID 可以正常使用。
         assertMeSuccess(
                 newCookie,
                 "/api/v1/users/me",
@@ -1039,7 +969,7 @@ class UserLoginIntegrationTest {
                 "用户名或密码错误"
         );
 
-        assertNoSessionCookie(failedLogin);
+        assertNoTokenCookie(failedLogin);
 
         // 登录失败不能破坏原来有效的认证会话。
         assertMeSuccess(
@@ -1053,7 +983,7 @@ class UserLoginIntegrationTest {
      * T14：两个用户之间的身份隔离。
      *
      * 即使客户端主动传入另一个用户的 ID，
-     * 服务端仍然只能返回 Session 对应的用户信息。
+     * 服务端仍然只能返回 Token 对应的用户信息。
      */
     @Test
     void testUserIdentityIsolation() throws Exception {
@@ -1131,35 +1061,66 @@ class UserLoginIntegrationTest {
     }
 
     @Test
-    void testContainerSessionConfigurationAndIdleExpiry() throws Exception {
-        Manager manager = sessionManager();
-        assertEquals(Set.of(SessionTrackingMode.COOKIE),
-                manager.getContext().getServletContext().getEffectiveSessionTrackingModes());
-
-        String cookie = loginAndGetCookie(testUsername);
-        Session containerSession = findContainerSession(cookie);
-        assertNotNull(containerSession);
-        HttpSession session = containerSession.getSession();
-        assertEquals(30 * 60, session.getMaxInactiveInterval());
-        assertEquals(Set.of(SessionKeys.USER_ID), Set.copyOf(Collections.list(session.getAttributeNames())));
-        assertInstanceOf(Long.class, session.getAttribute(SessionKeys.USER_ID));
-        assertEquals(userMapper.findByUsername(testUsername).getId(), session.getAttribute(SessionKeys.USER_ID));
-
-        // 只缩短此测试会话的空闲超时，其余会话及生产配置保持原值。
-        session.setMaxInactiveInterval(1);
-        Thread.sleep(2_000);
-
-        long createdSessions = manager.getSessionCounter();
-        assertMeFailure(cookie, ErrorCode.TOKEN_INVALID);
-        assertNull(findContainerSession(cookie));
-        assertLogoutSuccess(cookie);
-        assertMeFailure(null, ErrorCode.TOKEN_MISSING);
-        assertLogoutSuccess(null);
-        assertEquals(createdSessions, manager.getSessionCounter(), "查询和退出不得新建会话");
+    void rejectsExpiredJwtAndLegacySessionCookie() throws Exception {
+        long userId = userMapper.findByUsername(testUsername).getId();
+        Instant now = Instant.now();
+        String expired = JWT.create()
+                .withSubject(Long.toString(userId))
+                .withJWTId(UUID.randomUUID().toString())
+                .withIssuedAt(now.minusSeconds(1801))
+                .withExpiresAt(now.minusSeconds(1))
+                .withIssuer("TradeSim")
+                .withAudience("TradeSim-Web")
+                .sign(Algorithm.HMAC256(Base64.getDecoder().decode(jwtSecret)));
+        assertMeFailure("TRADESIM_ACCESS_TOKEN=" + expired, ErrorCode.TOKEN_INVALID);
+        assertMeFailure("JSESSIONID=" + UUID.randomUUID(), ErrorCode.TOKEN_MISSING);
+        assertLogoutSuccess("TRADESIM_ACCESS_TOKEN=" + expired);
     }
 
     @Test
-    void testDatabaseConnectionFailureDoesNotInvalidateSession() throws Exception {
+    void concurrentAndRepeatedLogoutPersistOneRevocation() throws Exception {
+        String cookie = loginAndGetCookie(testUsername);
+        String token = cookie.substring(cookie.indexOf('=') + 1);
+        var jwt = JWT.decode(token);
+        try {
+            var request = HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/api/v1/auth/logout"))
+                    .header("Origin", "http://localhost:5173")
+                    .header("Cookie", cookie)
+                    .POST(HttpRequest.BodyPublishers.noBody())
+                    .build();
+            var first = client.sendAsync(request, HttpResponse.BodyHandlers.ofString());
+            var second = client.sendAsync(request, HttpResponse.BodyHandlers.ofString());
+            CompletableFuture.allOf(first, second).get(20, TimeUnit.SECONDS);
+            assertResponse(first.join(), 200, 0, "success");
+            assertResponse(second.join(), 200, 0, "success");
+
+            var row = jdbcTemplate.queryForMap(
+                    "SELECT expires_at, revoked_at FROM auth_jwt_revocation WHERE jti = ?", jwt.getId());
+            assertEquals(jwt.getExpiresAtAsInstant().getEpochSecond(), ((Number) row.get("expires_at")).longValue());
+            assertTrue(((Number) row.get("revoked_at")).longValue() > 0);
+            assertLogoutSuccess(cookie);
+            assertEquals(row, jdbcTemplate.queryForMap(
+                    "SELECT expires_at, revoked_at FROM auth_jwt_revocation WHERE jti = ?", jwt.getId()));
+            assertMeFailure(cookie, ErrorCode.TOKEN_INVALID);
+        } finally {
+            jdbcTemplate.update("DELETE FROM auth_jwt_revocation WHERE jti = ?", jwt.getId());
+        }
+    }
+
+    @Test
+    void logoutDatabaseFailurePreservesCookieAndDoesNotReportSuccess() throws Exception {
+        String cookie = loginAndGetCookie(testUsername);
+        failNextDatabaseConnection();
+        var failure = sendTokenRequest("POST", "/api/v1/auth/logout", cookie);
+        assertResponse(failure, 503, 1098, "服务暂不可用");
+        assertTrue(failure.headers().allValues("Set-Cookie").isEmpty());
+        assertMeSuccess(cookie, "/api/v1/users/me", testUsername);
+        assertLogoutSuccess(cookie);
+        assertMeFailure(cookie, ErrorCode.TOKEN_INVALID);
+    }
+
+    @Test
+    void testDatabaseConnectionFailureDoesNotInvalidateToken() throws Exception {
         String cookie = loginAndGetCookie(testUsername);
 
         // 让下一次 JDBC 取连接暂时失败，随后恢复真实连接池，不停止本地数据库。
@@ -1173,6 +1134,47 @@ class UserLoginIntegrationTest {
         assertResponse(response, 503, 1098, "服务暂不可用");
     }
 
+    @Test
+    void revocationSurvivesANewApplicationContext() throws Exception {
+        String revoked = loginAndGetCookie(testUsername);
+        String active = loginAndGetCookie(testUsername);
+        assertLogoutSuccess(revoked);
+
+        var restarted = new SpringApplication(TradesimApplication.class);
+        restarted.setAdditionalProfiles("test");
+        restarted.addInitializers(new TestDatabaseGuard());
+        try (var context = (ServletWebServerApplicationContext) restarted.run(
+                "--server.port=0", "--server.address=127.0.0.1")) {
+            int newPort = context.getWebServer().getPort();
+            var activeResponse = readMe(newPort, active);
+            assertEquals(200, activeResponse.statusCode());
+            var activeBody = jsonMapper.readTree(activeResponse.body());
+            assertEquals(0, activeBody.path("code").asInt());
+            assertEquals(testUsername, activeBody.path("data").path("username").asString());
+            assertResponse(readMe(newPort, revoked), 401, 1007, "登录凭证无效或过期");
+        }
+    }
+
+    @Test
+    void authenticationLogsExcludeCredentials(CapturedOutput output) throws Exception {
+        String cookie = loginAndGetCookie(testUsername);
+        assertMeFailure(cookie + "changed", ErrorCode.TOKEN_INVALID);
+        assertLogoutSuccess(cookie);
+
+        String token = cookie.substring(cookie.indexOf('=') + 1);
+        assertFalse(output.getAll().contains(token), "JWT leaked to the application log");
+        assertFalse(output.getAll().contains(PASSWORD), "Password leaked to the application log");
+        assertFalse(output.getAll().contains(jwtSecret), "Signing key leaked to the application log");
+    }
+
+    private HttpResponse<String> readMe(int targetPort, String cookie) throws Exception {
+        var request = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + targetPort + "/api/v1/users/me"))
+                .header("Cookie", cookie)
+                .GET()
+                .build();
+        return client.send(request, HttpResponse.BodyHandlers.ofString());
+    }
+
     private void failNextDatabaseConnection() throws Exception {
         doThrow(new SQLTransientConnectionException("synthetic-jdbc-diagnostic", "08001"))
                 .doCallRealMethod()
@@ -1180,13 +1182,4 @@ class UserLoginIntegrationTest {
                 .getConnection();
     }
 
-    private Manager sessionManager() {
-        TomcatWebServer webServer = (TomcatWebServer) applicationContext.getWebServer();
-        Context context = (Context) webServer.getTomcat().getHost().findChild(applicationContext.getServletContext().getContextPath());
-        return context.getManager();
-    }
-
-    private Session findContainerSession(String cookie) throws Exception {
-        return sessionManager().findSession(cookie.substring(cookie.indexOf('=') + 1));
-    }
 }

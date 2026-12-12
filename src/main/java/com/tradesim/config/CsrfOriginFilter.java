@@ -64,7 +64,7 @@ public class CsrfOriginFilter extends OncePerRequestFilter {
             }
         }
 
-        // 在 MVC 路由、请求体验证和 Session 认证前拒绝，仍使用统一错误响应。
+        // 在 MVC 路由、请求体验证和 JWT 认证前拒绝，仍使用统一错误响应。
         exceptionResolver.resolveException(request, response, null, new BusinessException(ErrorCode.ACCESS_DENIED));
     }
 

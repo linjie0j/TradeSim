@@ -7,7 +7,7 @@ import com.tradesim.market.vo.DailyBarVO;
 import com.tradesim.market.vo.SecurityPageVO;
 import com.tradesim.market.vo.SecurityVO;
 import com.tradesim.pojo.Result;
-import com.tradesim.user.session.SessionAuthHelper;
+import com.tradesim.user.auth.RequestAuthHelper;
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.CacheControl;
@@ -36,11 +36,11 @@ public class SecurityQueryController {
     private static final Set<String> BOARDS = Set.of("MAIN", "STAR", "CHINEXT");
 
     private final SecurityQueryService securityQueryService;
-    private final SessionAuthHelper sessionAuthHelper;
+    private final RequestAuthHelper requestAuthHelper;
 
     @GetMapping
     public ResponseEntity<Result<SecurityPageVO>> list(HttpServletRequest request) {
-        sessionAuthHelper.requireUserId(request);
+        requestAuthHelper.requireUserId(request);
         String keyword = parameter(request, "keyword", ErrorCode.INVALID_SECURITY_FILTER);
         if (keyword != null) {
             keyword = keyword.strip();
@@ -61,20 +61,20 @@ public class SecurityQueryController {
 
     @GetMapping("/{securityId}")
     public ResponseEntity<Result<SecurityVO>> detail(HttpServletRequest request, @PathVariable String securityId) {
-        sessionAuthHelper.requireUserId(request);
+        requestAuthHelper.requireUserId(request);
         return success(securityQueryService.getSecurity(parseSecurityId(securityId)));
     }
 
     @GetMapping("/{securityId}/daily-bars/latest")
     public ResponseEntity<Result<DailyBarVO>> latest(HttpServletRequest request, @PathVariable String securityId) {
-        sessionAuthHelper.requireUserId(request);
+        requestAuthHelper.requireUserId(request);
         return success(securityQueryService.getLatestBar(parseSecurityId(securityId)));
     }
 
     @GetMapping("/{securityId}/daily-bars")
     public ResponseEntity<Result<List<DailyBarVO>>> history(HttpServletRequest request,
                                                             @PathVariable String securityId) {
-        sessionAuthHelper.requireUserId(request);
+        requestAuthHelper.requireUserId(request);
         return success(securityQueryService.getDailyBars(parseSecurityId(securityId),
                 request.getParameterValues("startDate"), request.getParameterValues("endDate")));
     }

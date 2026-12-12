@@ -25,7 +25,8 @@ import org.mockito.ArgumentCaptor;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.Mockito.verify;
-import com.tradesim.user.session.SessionAuthHelper;
+import com.tradesim.user.auth.RequestAuthHelper;
+import com.tradesim.user.auth.JwtAuthentication;
 
 /**
  * 用户注册接口 Bean Validation 参数校验测试。
@@ -39,7 +40,7 @@ import com.tradesim.user.session.SessionAuthHelper;
 @Import({
         JacksonConfig.class,
         GlobalExceptionHandler.class,
-        SessionAuthHelper.class
+        RequestAuthHelper.class
 })
 class UserControllerValidationTest {
 
@@ -51,6 +52,9 @@ class UserControllerValidationTest {
     /**
      * 模拟用户业务服务，避免测试连接数据库。
      */
+    @MockitoBean
+    private JwtAuthentication authentication;
+
     @MockitoBean
     private UserService userService;
 
