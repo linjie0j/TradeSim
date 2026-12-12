@@ -1,0 +1,1659 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "TradeSim v0.1.0 用户模块",
+    "version": "0.6.0",
+    "description": "U001–U004 与其他业务共用 /api/v1。JWT 通过 HttpOnly Cookie 传输，固定有效期默认 30 分钟，退出使用 MySQL 撤销记录。所有示例均为虚构。"
+  },
+  "servers": [
+    {
+      "url": "http://localhost:8080",
+      "description": "本地开发（端口按实际配置修改）"
+    }
+  ],
+  "tags": [
+    {
+      "name": "用户模块"
+    }
+  ],
+  "paths": {
+    "/api/v1/users": {
+      "post": {
+        "operationId": "registerUser",
+        "tags": [
+          "用户模块"
+        ],
+        "summary": "U001 用户注册",
+        "description": "匿名；创建平台用户 USER/ACTIVE，不开户、不发资金；确认密码仅前端校验。注册成功跳转登录。",
+        "security": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RegistrationRequest"
+              },
+              "example": {
+                "username": "<DEMO_USERNAME>",
+                "password": "<DEMO_PASSWORD>"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "注册成功",
+            "headers": {
+              "Cache-Control": {
+                "description": "禁止缓存",
+                "schema": {
+                  "type": "string",
+                  "example": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RegistrationResult"
+                },
+                "examples": {
+                  "success": {
+                    "summary": "success",
+                    "value": {
+                      "code": 0,
+                      "message": "success",
+                      "data": null
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "参数校验失败 / JSON 格式错误",
+            "headers": {
+              "Cache-Control": {
+                "description": "禁止缓存",
+                "schema": {
+                  "type": "string",
+                  "example": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "code": {
+                      "type": "integer",
+                      "format": "int32",
+                      "enum": [
+                        1001,
+                        1002
+                      ]
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": "object",
+                      "nullable": true,
+                      "enum": [
+                        null
+                      ],
+                      "description": "固定为 null"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "message",
+                    "data"
+                  ],
+                  "additionalProperties": false
+                },
+                "examples": {
+                  "code1001": {
+                    "summary": "参数校验失败",
+                    "value": {
+                      "code": 1001,
+                      "message": "参数校验失败",
+                      "data": null
+                    }
+                  },
+                  "code1002": {
+                    "summary": "JSON 格式错误",
+                    "value": {
+                      "code": 1002,
+                      "message": "JSON 格式错误",
+                      "data": null
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "$ref": "#/components/responses/OriginRejected"
+          },
+          "409": {
+            "description": "用户名已存在",
+            "headers": {
+              "Cache-Control": {
+                "description": "禁止缓存",
+                "schema": {
+                  "type": "string",
+                  "example": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "code": {
+                      "type": "integer",
+                      "format": "int32",
+                      "enum": [
+                        1003
+                      ]
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": "object",
+                      "nullable": true,
+                      "enum": [
+                        null
+                      ],
+                      "description": "固定为 null"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "message",
+                    "data"
+                  ],
+                  "additionalProperties": false
+                },
+                "examples": {
+                  "code1003": {
+                    "summary": "用户名已存在",
+                    "value": {
+                      "code": 1003,
+                      "message": "用户名已存在",
+                      "data": null
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "请求媒体类型不支持",
+            "headers": {
+              "Cache-Control": {
+                "description": "禁止缓存",
+                "schema": {
+                  "type": "string",
+                  "example": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "code": {
+                      "type": "integer",
+                      "format": "int32",
+                      "enum": [
+                        1011
+                      ]
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": "object",
+                      "nullable": true,
+                      "enum": [
+                        null
+                      ],
+                      "description": "固定为 null"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "message",
+                    "data"
+                  ],
+                  "additionalProperties": false
+                },
+                "examples": {
+                  "code1011": {
+                    "summary": "请求媒体类型不支持",
+                    "value": {
+                      "code": 1011,
+                      "message": "请求媒体类型不支持",
+                      "data": null
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "系统内部错误",
+            "headers": {
+              "Cache-Control": {
+                "description": "禁止缓存",
+                "schema": {
+                  "type": "string",
+                  "example": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "code": {
+                      "type": "integer",
+                      "format": "int32",
+                      "enum": [
+                        1099
+                      ]
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": "object",
+                      "nullable": true,
+                      "enum": [
+                        null
+                      ],
+                      "description": "固定为 null"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "message",
+                    "data"
+                  ],
+                  "additionalProperties": false
+                },
+                "examples": {
+                  "code1099": {
+                    "summary": "系统内部错误",
+                    "value": {
+                      "code": 1099,
+                      "message": "系统内部错误",
+                      "data": null
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "服务暂不可用",
+            "headers": {
+              "Cache-Control": {
+                "description": "禁止缓存",
+                "schema": {
+                  "type": "string",
+                  "example": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "code": {
+                      "type": "integer",
+                      "format": "int32",
+                      "enum": [
+                        1098
+                      ]
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": "object",
+                      "nullable": true,
+                      "enum": [
+                        null
+                      ],
+                      "description": "固定为 null"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "message",
+                    "data"
+                  ],
+                  "additionalProperties": false
+                },
+                "examples": {
+                  "code1098": {
+                    "summary": "服务暂不可用",
+                    "value": {
+                      "code": 1098,
+                      "message": "服务暂不可用",
+                      "data": null
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/TrustedOrigin"
+          }
+        ]
+      }
+    },
+    "/api/v1/auth/login": {
+      "post": {
+        "operationId": "login",
+        "tags": [
+          "用户模块"
+        ],
+        "summary": "U002 用户登录",
+        "description": "BCrypt 验证通过且账户正常后签发 HS256 JWT。若请求已有有效 JWT，先持久化撤销该 JWT。JSON data 固定 null，失败登录保持原认证凭证。",
+        "security": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LoginRequest"
+              },
+              "example": {
+                "username": "<DEMO_USERNAME>",
+                "password": "<DEMO_PASSWORD>"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "登录成功",
+            "headers": {
+              "Cache-Control": {
+                "description": "禁止缓存",
+                "schema": {
+                  "type": "string",
+                  "example": "no-store"
+                }
+              },
+              "Set-Cookie": {
+                "description": "Host-only、HttpOnly JWT Cookie，部署默认 Secure。成功退出时使用相同作用域与 Max-Age=0。",
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "example": "TRADESIM_ACCESS_TOKEN=<jwt>; Path=/api/v1; Max-Age=1800; Secure; HttpOnly; SameSite=Lax"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LoginResult"
+                },
+                "examples": {
+                  "success": {
+                    "summary": "success",
+                    "value": {
+                      "code": 0,
+                      "message": "success",
+                      "data": null
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "参数校验失败 / JSON 格式错误",
+            "headers": {
+              "Cache-Control": {
+                "description": "禁止缓存",
+                "schema": {
+                  "type": "string",
+                  "example": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "code": {
+                      "type": "integer",
+                      "format": "int32",
+                      "enum": [
+                        1001,
+                        1002
+                      ]
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": "object",
+                      "nullable": true,
+                      "enum": [
+                        null
+                      ],
+                      "description": "固定为 null"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "message",
+                    "data"
+                  ],
+                  "additionalProperties": false
+                },
+                "examples": {
+                  "code1001": {
+                    "summary": "参数校验失败",
+                    "value": {
+                      "code": 1001,
+                      "message": "参数校验失败",
+                      "data": null
+                    }
+                  },
+                  "code1002": {
+                    "summary": "JSON 格式错误",
+                    "value": {
+                      "code": 1002,
+                      "message": "JSON 格式错误",
+                      "data": null
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "用户名或密码错误",
+            "headers": {
+              "Cache-Control": {
+                "description": "禁止缓存",
+                "schema": {
+                  "type": "string",
+                  "example": "no-store"
+                }
+              },
+              "WWW-Authenticate": {
+                "description": "应用自定义 Cookie challenge。",
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "example": "Cookie realm=\"TradeSim\""
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "code": {
+                      "type": "integer",
+                      "format": "int32",
+                      "enum": [
+                        1004
+                      ]
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": "object",
+                      "nullable": true,
+                      "enum": [
+                        null
+                      ],
+                      "description": "固定为 null"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "message",
+                    "data"
+                  ],
+                  "additionalProperties": false
+                },
+                "examples": {
+                  "code1004": {
+                    "summary": "用户名或密码错误",
+                    "value": {
+                      "code": 1004,
+                      "message": "用户名或密码错误",
+                      "data": null
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "用户已停用，或写请求未通过 Origin 校验",
+            "headers": {
+              "Cache-Control": {
+                "description": "禁止缓存",
+                "schema": {
+                  "type": "string",
+                  "example": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "code": {
+                      "type": "integer",
+                      "format": "int32",
+                      "enum": [
+                        1005,
+                        1008
+                      ]
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": "object",
+                      "nullable": true,
+                      "enum": [
+                        null
+                      ],
+                      "description": "固定为 null"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "message",
+                    "data"
+                  ],
+                  "additionalProperties": false
+                },
+                "examples": {
+                  "code1005": {
+                    "summary": "用户已停用",
+                    "value": {
+                      "code": 1005,
+                      "message": "用户已停用",
+                      "data": null
+                    }
+                  },
+                  "code1008": {
+                    "value": {
+                      "code": 1008,
+                      "message": "权限不足",
+                      "data": null
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "请求媒体类型不支持",
+            "headers": {
+              "Cache-Control": {
+                "description": "禁止缓存",
+                "schema": {
+                  "type": "string",
+                  "example": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "code": {
+                      "type": "integer",
+                      "format": "int32",
+                      "enum": [
+                        1011
+                      ]
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": "object",
+                      "nullable": true,
+                      "enum": [
+                        null
+                      ],
+                      "description": "固定为 null"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "message",
+                    "data"
+                  ],
+                  "additionalProperties": false
+                },
+                "examples": {
+                  "code1011": {
+                    "summary": "请求媒体类型不支持",
+                    "value": {
+                      "code": 1011,
+                      "message": "请求媒体类型不支持",
+                      "data": null
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "系统内部错误",
+            "headers": {
+              "Cache-Control": {
+                "description": "禁止缓存",
+                "schema": {
+                  "type": "string",
+                  "example": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "code": {
+                      "type": "integer",
+                      "format": "int32",
+                      "enum": [
+                        1099
+                      ]
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": "object",
+                      "nullable": true,
+                      "enum": [
+                        null
+                      ],
+                      "description": "固定为 null"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "message",
+                    "data"
+                  ],
+                  "additionalProperties": false
+                },
+                "examples": {
+                  "code1099": {
+                    "summary": "系统内部错误",
+                    "value": {
+                      "code": 1099,
+                      "message": "系统内部错误",
+                      "data": null
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "服务暂不可用",
+            "headers": {
+              "Cache-Control": {
+                "description": "禁止缓存",
+                "schema": {
+                  "type": "string",
+                  "example": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "code": {
+                      "type": "integer",
+                      "format": "int32",
+                      "enum": [
+                        1098
+                      ]
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": "object",
+                      "nullable": true,
+                      "enum": [
+                        null
+                      ],
+                      "description": "固定为 null"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "message",
+                    "data"
+                  ],
+                  "additionalProperties": false
+                },
+                "examples": {
+                  "code1098": {
+                    "summary": "服务暂不可用",
+                    "value": {
+                      "code": 1098,
+                      "message": "服务暂不可用",
+                      "data": null
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/TrustedOrigin"
+          }
+        ]
+      }
+    },
+    "/api/v1/users/me": {
+      "get": {
+        "operationId": "getCurrentUser",
+        "tags": [
+          "用户模块"
+        ],
+        "summary": "U003 获取当前用户信息",
+        "description": "校验 JWT 签名、必要 Claims、撤销记录和数据库实时用户状态。无 Cookie 或为空返回 1006，无效、过期、已撤销或用户不存在返回 1007，停用返回 1005。",
+        "security": [
+          {
+            "jwtCookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "查询成功",
+            "headers": {
+              "Cache-Control": {
+                "description": "禁止缓存",
+                "schema": {
+                  "type": "string",
+                  "example": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProfileResult"
+                },
+                "examples": {
+                  "success": {
+                    "summary": "success",
+                    "value": {
+                      "code": 0,
+                      "message": "success",
+                      "data": {
+                        "id": "1001",
+                        "username": "<DEMO_USERNAME>",
+                        "role": "USER",
+                        "status": "ACTIVE",
+                        "createTime": "2026-12-01T09:00:00+08:00"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "未提供登录凭证 / 登录凭证无效或过期",
+            "headers": {
+              "Cache-Control": {
+                "description": "禁止缓存",
+                "schema": {
+                  "type": "string",
+                  "example": "no-store"
+                }
+              },
+              "WWW-Authenticate": {
+                "description": "应用自定义 Cookie challenge。",
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "example": "Cookie realm=\"TradeSim\""
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "code": {
+                      "type": "integer",
+                      "format": "int32",
+                      "enum": [
+                        1006,
+                        1007
+                      ]
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": "object",
+                      "nullable": true,
+                      "enum": [
+                        null
+                      ],
+                      "description": "固定为 null"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "message",
+                    "data"
+                  ],
+                  "additionalProperties": false
+                },
+                "examples": {
+                  "code1006": {
+                    "summary": "未提供登录凭证",
+                    "value": {
+                      "code": 1006,
+                      "message": "未提供登录凭证",
+                      "data": null
+                    }
+                  },
+                  "code1007": {
+                    "summary": "登录凭证无效或过期",
+                    "value": {
+                      "code": 1007,
+                      "message": "登录凭证无效或过期",
+                      "data": null
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "用户已停用 / 权限不足",
+            "headers": {
+              "Cache-Control": {
+                "description": "禁止缓存",
+                "schema": {
+                  "type": "string",
+                  "example": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "code": {
+                      "type": "integer",
+                      "format": "int32",
+                      "enum": [
+                        1005,
+                        1008
+                      ]
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": "object",
+                      "nullable": true,
+                      "enum": [
+                        null
+                      ],
+                      "description": "固定为 null"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "message",
+                    "data"
+                  ],
+                  "additionalProperties": false
+                },
+                "examples": {
+                  "code1005": {
+                    "summary": "用户已停用",
+                    "value": {
+                      "code": 1005,
+                      "message": "用户已停用",
+                      "data": null
+                    }
+                  },
+                  "code1008": {
+                    "summary": "权限不足",
+                    "value": {
+                      "code": 1008,
+                      "message": "权限不足",
+                      "data": null
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "系统内部错误",
+            "headers": {
+              "Cache-Control": {
+                "description": "禁止缓存",
+                "schema": {
+                  "type": "string",
+                  "example": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "code": {
+                      "type": "integer",
+                      "format": "int32",
+                      "enum": [
+                        1099
+                      ]
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": "object",
+                      "nullable": true,
+                      "enum": [
+                        null
+                      ],
+                      "description": "固定为 null"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "message",
+                    "data"
+                  ],
+                  "additionalProperties": false
+                },
+                "examples": {
+                  "code1099": {
+                    "summary": "系统内部错误",
+                    "value": {
+                      "code": 1099,
+                      "message": "系统内部错误",
+                      "data": null
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "服务暂不可用",
+            "headers": {
+              "Cache-Control": {
+                "description": "禁止缓存",
+                "schema": {
+                  "type": "string",
+                  "example": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "code": {
+                      "type": "integer",
+                      "format": "int32",
+                      "enum": [
+                        1098
+                      ]
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": "object",
+                      "nullable": true,
+                      "enum": [
+                        null
+                      ],
+                      "description": "固定为 null"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "message",
+                    "data"
+                  ],
+                  "additionalProperties": false
+                },
+                "examples": {
+                  "code1098": {
+                    "summary": "服务暂不可用",
+                    "value": {
+                      "code": 1098,
+                      "message": "服务暂不可用",
+                      "data": null
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/auth/logout": {
+      "post": {
+        "operationId": "logout",
+        "tags": [
+          "用户模块"
+        ],
+        "summary": "U004 用户退出登录",
+        "description": "验证可选 JWT 并幂等持久化撤销。成功后清除认证 Cookie。缺失或无效的单个 Cookie 允许幂等退出，撤销数据库故障返回错误。",
+        "security": [
+          {
+            "jwtCookie": []
+          },
+          {}
+        ],
+        "responses": {
+          "200": {
+            "description": "退出成功（含无有效会话、重复退出）",
+            "headers": {
+              "Cache-Control": {
+                "description": "禁止缓存",
+                "schema": {
+                  "type": "string",
+                  "example": "no-store"
+                }
+              },
+              "Set-Cookie": {
+                "description": "Host-only、HttpOnly JWT Cookie，部署默认 Secure。成功退出时使用相同作用域与 Max-Age=0。",
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "example": "TRADESIM_ACCESS_TOKEN=; Path=/api/v1; Max-Age=0; Secure; HttpOnly; SameSite=Lax"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LogoutResult"
+                },
+                "examples": {
+                  "success": {
+                    "summary": "success",
+                    "value": {
+                      "code": 0,
+                      "message": "success",
+                      "data": null
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "$ref": "#/components/responses/OriginRejected"
+          },
+          "500": {
+            "description": "系统内部错误",
+            "headers": {
+              "Cache-Control": {
+                "description": "禁止缓存",
+                "schema": {
+                  "type": "string",
+                  "example": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "code": {
+                      "type": "integer",
+                      "format": "int32",
+                      "enum": [
+                        1099
+                      ]
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": "object",
+                      "nullable": true,
+                      "enum": [
+                        null
+                      ],
+                      "description": "固定为 null"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "message",
+                    "data"
+                  ],
+                  "additionalProperties": false
+                },
+                "examples": {
+                  "code1099": {
+                    "summary": "系统内部错误",
+                    "value": {
+                      "code": 1099,
+                      "message": "系统内部错误",
+                      "data": null
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "服务暂不可用",
+            "headers": {
+              "Cache-Control": {
+                "description": "禁止缓存",
+                "schema": {
+                  "type": "string",
+                  "example": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "code": {
+                      "type": "integer",
+                      "format": "int32",
+                      "enum": [
+                        1098
+                      ]
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": "object",
+                      "nullable": true,
+                      "enum": [
+                        null
+                      ],
+                      "description": "固定为 null"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "message",
+                    "data"
+                  ],
+                  "additionalProperties": false
+                },
+                "examples": {
+                  "code1098": {
+                    "summary": "服务暂不可用",
+                    "value": {
+                      "code": 1098,
+                      "message": "服务暂不可用",
+                      "data": null
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "出现多个同名 JWT Cookie",
+            "headers": {
+              "Cache-Control": {
+                "description": "禁止缓存",
+                "schema": {
+                  "type": "string",
+                  "example": "no-store"
+                }
+              },
+              "WWW-Authenticate": {
+                "description": "应用自定义 Cookie challenge。",
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "example": "Cookie realm=\"TradeSim\""
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "code": {
+                      "type": "integer",
+                      "format": "int32",
+                      "enum": [
+                        1006,
+                        1007
+                      ]
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": "object",
+                      "nullable": true,
+                      "enum": [
+                        null
+                      ],
+                      "description": "固定为 null"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "message",
+                    "data"
+                  ],
+                  "additionalProperties": false
+                },
+                "examples": {
+                  "code1007": {
+                    "summary": "登录凭证无效或过期",
+                    "value": {
+                      "code": 1007,
+                      "message": "登录凭证无效或过期",
+                      "data": null
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/TrustedOrigin"
+          }
+        ]
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "jwtCookie": {
+        "type": "apiKey",
+        "in": "cookie",
+        "name": "TRADESIM_ACCESS_TOKEN",
+        "description": "HttpOnly JWT Cookie。由登录响应的 Set-Cookie 写入 Cookie Jar。"
+      }
+    },
+    "schemas": {
+      "RegistrationRequest": {
+        "type": "object",
+        "properties": {
+          "username": {
+            "type": "string",
+            "description": "去除首尾空白，校验4–20位ASCII字母、数字、下划线，再统一转小写；唯一",
+            "example": "<DEMO_USERNAME>"
+          },
+          "password": {
+            "type": "string",
+            "format": "password",
+            "minLength": 8,
+            "maxLength": 64,
+            "writeOnly": true,
+            "description": "8–64 Unicode码点，含ASCII字母与数字，UTF-8≤72字节、无NUL；不trim",
+            "example": "<DEMO_PASSWORD>"
+          }
+        },
+        "required": [
+          "username",
+          "password"
+        ],
+        "additionalProperties": false
+      },
+      "LoginRequest": {
+        "type": "object",
+        "properties": {
+          "username": {
+            "type": "string",
+            "description": "去除首尾空白，校验4–20位ASCII字母、数字、下划线，再统一转小写；唯一",
+            "example": "<DEMO_USERNAME>"
+          },
+          "password": {
+            "type": "string",
+            "format": "password",
+            "minLength": 1,
+            "writeOnly": true,
+            "description": "非空，UTF-8≤72字节、无NUL，不重新检查注册强度，不trim",
+            "example": "<DEMO_PASSWORD>"
+          }
+        },
+        "required": [
+          "username",
+          "password"
+        ],
+        "additionalProperties": false
+      },
+      "UserProfile": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[1-9][0-9]*$",
+            "example": "1001"
+          },
+          "username": {
+            "type": "string",
+            "pattern": "^[a-z0-9_]{4,20}$",
+            "example": "<DEMO_USERNAME>"
+          },
+          "role": {
+            "type": "string",
+            "enum": [
+              "USER",
+              "ADMIN"
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "ACTIVE"
+            ],
+            "description": "停用用户返回403，不返回成功"
+          },
+          "createTime": {
+            "type": "string",
+            "format": "date-time",
+            "example": "2026-12-01T09:00:00+08:00"
+          }
+        },
+        "required": [
+          "id",
+          "username",
+          "role",
+          "status",
+          "createTime"
+        ],
+        "additionalProperties": false
+      },
+      "RegistrationResult": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "integer",
+            "format": "int32",
+            "enum": [
+              0
+            ]
+          },
+          "message": {
+            "type": "string",
+            "enum": [
+              "success"
+            ]
+          },
+          "data": {
+            "type": "object",
+            "nullable": true,
+            "enum": [
+              null
+            ],
+            "description": "固定为 null"
+          }
+        },
+        "required": [
+          "code",
+          "message",
+          "data"
+        ],
+        "additionalProperties": false
+      },
+      "LoginResult": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "integer",
+            "format": "int32",
+            "enum": [
+              0
+            ]
+          },
+          "message": {
+            "type": "string",
+            "enum": [
+              "success"
+            ]
+          },
+          "data": {
+            "type": "object",
+            "nullable": true,
+            "enum": [
+              null
+            ],
+            "description": "固定为 null"
+          }
+        },
+        "required": [
+          "code",
+          "message",
+          "data"
+        ],
+        "additionalProperties": false
+      },
+      "ProfileResult": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "integer",
+            "format": "int32",
+            "enum": [
+              0
+            ]
+          },
+          "message": {
+            "type": "string",
+            "enum": [
+              "success"
+            ]
+          },
+          "data": {
+            "$ref": "#/components/schemas/UserProfile"
+          }
+        },
+        "required": [
+          "code",
+          "message",
+          "data"
+        ],
+        "additionalProperties": false
+      },
+      "LogoutResult": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "integer",
+            "format": "int32",
+            "enum": [
+              0
+            ]
+          },
+          "message": {
+            "type": "string",
+            "enum": [
+              "success"
+            ]
+          },
+          "data": {
+            "type": "object",
+            "nullable": true,
+            "enum": [
+              null
+            ],
+            "description": "固定为 null"
+          }
+        },
+        "required": [
+          "code",
+          "message",
+          "data"
+        ],
+        "additionalProperties": false
+      },
+      "ErrorResult": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "integer",
+            "format": "int32",
+            "enum": [
+              1001,
+              1002,
+              1003,
+              1004,
+              1005,
+              1006,
+              1007,
+              1008,
+              1011,
+              1098,
+              1099
+            ]
+          },
+          "message": {
+            "type": "string"
+          },
+          "data": {
+            "type": "object",
+            "nullable": true,
+            "enum": [
+              null
+            ],
+            "description": "固定为 null"
+          }
+        },
+        "required": [
+          "code",
+          "message",
+          "data"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "parameters": {
+      "TrustedOrigin": {
+        "name": "Origin",
+        "in": "header",
+        "required": true,
+        "description": "单个可信 Origin。浏览器自动发送，Apifox 等直接调用客户端需显式发送。默认值示例见下方，可通过 TRADESIM_CSRF_TRUSTED_ORIGINS 配置。",
+        "schema": {
+          "type": "string",
+          "example": "http://localhost:5173"
+        }
+      }
+    },
+    "responses": {
+      "OriginRejected": {
+        "description": "写请求未通过 Origin 校验",
+        "headers": {
+          "Cache-Control": {
+            "description": "禁止缓存",
+            "schema": {
+              "type": "string",
+              "example": "no-store"
+            }
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "type": "object",
+              "properties": {
+                "code": {
+                  "type": "integer",
+                  "format": "int32",
+                  "enum": [
+                    1008
+                  ]
+                },
+                "message": {
+                  "type": "string"
+                },
+                "data": {
+                  "type": "object",
+                  "nullable": true,
+                  "enum": [
+                    null
+                  ],
+                  "description": "固定为 null"
+                }
+              },
+              "required": [
+                "code",
+                "message",
+                "data"
+              ],
+              "additionalProperties": false
+            },
+            "examples": {
+              "code1008": {
+                "value": {
+                  "code": 1008,
+                  "message": "权限不足",
+                  "data": null
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

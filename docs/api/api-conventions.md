@@ -5,7 +5,7 @@
 - 更新日期为 2026-12-11
 - 适用范围：TradeSim 后端 JSON API；未来模块按版本逐步落实。
 
-> [ADR-001](../decisions/ADR-001-session-authentication-v0.1.0.md) 确定 v0.1.0 的 Session 认证。[ADR-002](../decisions/ADR-002-business-first-development.md) 更新后续版本路线。已验收接口见 [v0.1.0 用户模块](v0.1.0-user-api.md)、[v0.3.0 模拟证券账户](v0.3.0-account-api.md)及 [v0.4.0 模拟资金](v0.4.0-fund-api.md)。
+> [ADR-001](../decisions/ADR-001-session-authentication-v0.1.0.md) 确定 v0.1.0 的 Session 认证。[ADR-002](../decisions/ADR-002-business-first-development.md) 更新后续版本路线。已验收接口见 [v0.6.0 用户模块](v0.6.0-user-api.md)、[v0.3.0 模拟证券账户](v0.3.0-account-api.md)及 [v0.4.0 模拟资金](v0.4.0-fund-api.md)。
 
 ## 1. 基础约定
 
@@ -36,7 +36,7 @@
 | PUT | `/api/v1/watchlists/{id}` | 完整替换示例 |
 | PATCH | `/api/v1/users/me` | 部分更新示例，后续版本 |
 | DELETE | `/api/v1/watchlist-items/{id}` | 删除资源示例 |
-| POST | `/api/v1/auth/login` | 登录并创建 Session |
+| POST | `/api/v1/auth/login` | 登录并签发 JWT Cookie |
 | POST | `/api/v1/auth/logout` | 销毁会话，幂等成功 |
 | POST | `/api/v1/accounts` | 申请模拟证券账户 |
 | GET | `/api/v1/accounts/me` | 查询本人账户 |
@@ -77,7 +77,7 @@ HTTP 状态表达协议层面的处理结果，`Result.code` 表达应用层结�
 | 500 Internal Server Error | 未预期服务器异常 |
 | 503 Service Unavailable | 服务暂不可用；适用时返回 Retry-After |
 
-会话认证的 401 使用应用自定义 `WWW-Authenticate: Session realm="TradeSim"`（非标准注册认证方案，仅用于提示客户端调用登录接口）；不发送 Bearer challenge。401 表示登录凭据错误或没有有效身份，403 表示账户停用、权限不足或写请求未通过 Origin 校验。登录凭据错误的响应体统一。公开部署前仍需评估用户名枚举和认证耗时差异。网关、反向代理等基础设施产生的错误可能不具备 Result 格式，客户端需容错。
+业务 HTTP 401 使用应用自定义 `WWW-Authenticate: Cookie realm="TradeSim"`。401 表示登录凭据错误或没有有效身份，403 表示账户停用、权限不足或 Origin 校验失败。网关或反向代理的错误可能缺少 Result 结构。
 
 ### 3.1 统一 JSON 响应（统一形态）
 
@@ -105,8 +105,8 @@ HTTP 状态表达协议层面的处理结果，`Result.code` 表达应用层结�
 | 1003 | 409 | 用户名已存在 |
 | 1004 | 401 | 用户名或密码错误 |
 | 1005 | 403 | 用户已停用 |
-| 1006 | 401 | 未提供登录凭证（无 JSESSIONID 或空值） |
-| 1007 | 401 | 登录凭证无效或过期（有非空 JSESSIONID，但无有效已认证会话或用户不存在） |
+| 1006 | 401 | 未提供登录凭证（JWT Cookie 缺失或为空） |
+| 1007 | 401 | 登录凭证无效或过期（JWT 无效、过期、已撤销或用户不存在） |
 | 1008 | 403 | 权限不足（包括写请求未通过 Origin 校验） |
 | 1009 | 404 | 资源不存在 |
 | 1010 | 405 | 请求方法不支持 |
@@ -131,7 +131,7 @@ HTTP 状态表达协议层面的处理结果，`Result.code` 表达应用层结�
 | 3007 | 400 | 行情查询范围不能超过 366 个自然日 |
 | 3008 | 400 | 证券筛选参数无效 |
 
-保留现有枚举名称、编号和 message；TOKEN_MISSING/TOKEN_INVALID 在 v0.1.0 分别表达缺失及无效 Session 凭证，而不是 JWT。2001–2008 由已验收的账户及资金接口使用。后续模块按号段分配：2000–2999 账户与资金；3000–3999 证券与行情；4000–4999 委托与成交；5000–5999 持仓与资产；6000–6999 清算对账；7000–7999 风控；8000–8999 运营管理。公共错误复用已有 code，不按模块重复定义。
+保留现有枚举名称、编号和 message；TOKEN_MISSING 和 TOKEN_INVALID 分别表达缺失和无效的 JWT Cookie。2001–2008 由已验收的账户及资金接口使用。后续模块按号段分配：2000–2999 账户与资金；3000–3999 证券与行情；4000–4999 委托与成交；5000–5999 持仓与资产；6000–6999 清算对账；7000–7999 风控；8000–8999 运营管理。公共错误复用已有 code，不按模块重复定义。
 
 ## 4. 请求参数与数据类型
 
@@ -154,38 +154,25 @@ F003、F004 专用 JSON 校验将未知字段、类型不符、字段值为显�
 
 ## 5. 认证与授权
 
-### 5.1 v0.1.0：Servlet Session
+### 5.1 JWT Cookie
 
-登录成功响应（本地 HTTP 示例）：
-
-```http
-Set-Cookie: JSESSIONID=<opaque-session-id>; Path=/; HttpOnly; SameSite=Lax
-Cache-Control: no-store
-```
-
-受保护请求：
+`POST /api/v1/auth/login` 通过 BCrypt 校验后签发 30 分钟固定有效期 JWT。登录成功响应的 `data` 为 `null`，凭证由浏览器或 HTTP 客户端 Cookie Jar 保存。以下示例为 HTTPS 部署。
 
 ```http
-Cookie: JSESSIONID=<opaque-session-id>
+Set-Cookie: TRADESIM_ACCESS_TOKEN=<jwt>; Path=/api/v1; Max-Age=1800; Secure; HttpOnly; SameSite=Lax
 ```
 
-注册和登录可匿名访问；U003 需要有效会话；U004 接受有或无会话。使用 Spring Boot 默认 Servlet Session / HttpSession，服务器内存保存会话，只存必要用户 ID。登录正确且用户正常才创建或更新会话，并更新 Session ID（无既有会话时生成新 ID），防止会话固定攻击。受保护请求不得为未认证用户创建 Session，不接受 URL 中的会话 ID，不信任客户端传入的 userId、role、status；根据会话 ID 对应的服务端用户 ID 查询最新用户状态与权限。Session 空闲超时为 30 分钟，跟踪模式为 Cookie-only，应用重启后已有会话失效。
+所有原有受保护接口均校验签名、Claims、MySQL 撤销状态和实时账户状态。身份从已验证的 `sub` 得到。身份字段使用十进制字符串承载用户 ID。请求通过 Cookie 传输凭证，原 `JSESSIONID` 在 v0.6.0 作为未知 Cookie 处理。
 
-登出销毁服务端 Session，并发送同名、同 Path、同 Domain 范围的删除 Cookie（`Max-Age=0`）。即使无有效会话也成功，不能新建会话；重复请求的目标状态一致。无法确认已完成销毁的异常不得伪装为成功。
-
-Cookie 约定：HttpOnly；SameSite=Lax 作为同站开发初始方案；Path=/（当前根 context）；正式 HTTPS 必须 Secure，开发环境 localhost HTTP 不强制 Secure；不设置 Domain（host-only）。登录、退出、当前用户所有应用响应均采用 `Cache-Control: no-store`；U001 已验收契约不变。不得在 URL、日志、公开仓库或 JSON 响应中泄露真实 JSESSIONID、密码、哈希。Session Cookie 通过 HTTP 响应头设置。
+退出接口接收可选 JWT。有效 JWT 先持久化撤销，再通过同属性、`Max-Age=0` 的 Cookie 清除。缺失、过期或无效的单个 Cookie 返回幂等成功。密码、哈希、JWT 和密钥禁止进入业务日志、URL 和 JSON 响应。[用户 API](v0.6.0-user-api.md)
 
 ### 5.2 写请求 Origin 校验
 
-v0.3.0 对 `/api/v1/**` 的非安全方法统一进行 CSRF Origin 校验，覆盖注册、登录、退出、模拟证券账户写操作及资金接口 F001、F003、F004。GET、HEAD、OPTIONS、TRACE 保持原有处理。请求必须携带且仅携带一个与服务端白名单精确匹配的 `Origin`。缺失、`null`、重复、合并值、异常格式及未列出的来源统一返回 HTTP 403、业务码 1008、消息「权限不足」、`data: null` 和 `Cache-Control: no-store`。拒绝发生在请求体处理和业务执行前，不创建 Session。
+v0.3.0 对 `/api/v1/**` 的非安全方法统一进行 CSRF Origin 校验，覆盖注册、登录、退出、模拟证券账户写操作及资金接口 F001、F003、F004。GET、HEAD、OPTIONS、TRACE 保持原有处理。请求必须携带且仅携带一个与服务端白名单精确匹配的 `Origin`。缺失、`null`、重复、合并值、异常格式及未列出的来源统一返回 HTTP 403、业务码 1008、消息「权限不足」、`data: null` 和 `Cache-Control: no-store`。拒绝发生在 JWT 验证、请求体验证和业务执行前。
 
 `tradesim.csrf.trusted-origins` 默认是 `http://localhost:5173`。通过 `TRADESIM_CSRF_TRUSTED_ORIGINS` 设置逗号分隔的完整 HTTP(S) Origin（协议、主机及可选端口，不含路径、尾斜杠或通配符）。匹配区分协议、主机和端口，也不读取请求 Host 或转发头作为白名单来源。此配置不开放 CORS。
 
 浏览器通过同源前端及代理访问 API，由浏览器生成 Origin，代理原样转发。Apifox、Python 和 Java 等非浏览器客户端的写请求应显式发送可信 Origin。本地默认请求头为 `Origin: http://localhost:5173`，直接调用后端时也使用配置的可信来源。
-
-### 5.3 后续版本的认证路线
-
-依据 ADR-002，v0.2.0 优先完成前端基础建设与联调，继续复用 Cookie Session。JWT、Refresh Token、Redis 与复杂 RBAC 按需求评估。未来引入新的认证机制时，另行确定凭证、退出、撤销与 API 兼容性。
 
 ## 6. 分页、过滤、排序
 
@@ -215,7 +202,7 @@ v0.3.0 对 `/api/v1/**` 的非安全方法统一进行 CSRF Origin 校验，覆�
 
 已要求幂等头的写接口使用 `Idempotency-Key`。同一业务意图的重试使用同一键，不同业务意图使用不同键。F003、F004 要求单一小写 UUID 文本值，在本人账户及操作类型内按键查找原成功流水。失败请求不留下成功记录，业务条件满足后可原键重试。其他接口的键作用域、保留期限及处理中响应由各自契约定义。详见 [资金幂等及历史重放](v0.4.0-fund-api.md#f003-与-f004-的幂等及历史重放)。
 
-交易及资金记录不可无痕删除或修改。日志可记录 requestId、操作人、业务编号、操作时间、结果，但不可记录密码、JSESSIONID、完整 Token 或密钥；不要求现在增加追踪字段到 Result，可在后续通过响应头及日志关联。
+交易及资金记录不可无痕删除或修改。日志可记录 requestId、操作人、业务编号、操作时间、结果，但不可记录密码、完整 JWT 或签名密钥；不要求现在增加追踪字段到 Result，可在后续通过响应头及日志关联。
 
 ## 8. 已实现模块
 

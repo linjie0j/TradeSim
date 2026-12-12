@@ -1,5 +1,13 @@
 # TradeSim 变更记录
 
+## v0.6.0
+
+- 登录通过 HttpOnly Cookie 签发固定 30 分钟的 HS256 JWT。账户、资金和证券行情统一使用请求级 JWT 认证，API 路径沿用 `/api/v1`。
+- MySQL 按 `jti` 持久化撤销，支持幂等退出，并检查账户实时状态。认证写请求保留 Origin 校验。
+- 前端统一处理身份失效，刷新页面通过本人查询恢复登录。资金写操作继续沿用原幂等与人工重试流程。
+- 升级使用独立 JWT 撤销表迁移并配置签名密钥。[迁移说明](docs/database/v0.6.0-jwt-revocation-migration.md) · [验收报告](docs/testing/v0.6.0-acceptance.md)
+- 发布前通过 Java 17、MySQL 8.0.46 兼容性和 64 项认证与资金回归。开发库完成单表迁移。[最终发布前验收](docs/testing/v0.6.0-final-release-acceptance.md)
+
 ## v0.5.0（版本收尾）
 
 - 七个主要开发批次已完成。第五批同步日志、人工入口与调度为 PASS WITH MINOR ISSUES，第六批证券及行情查询 API 和第七批前端联调均为 PASS。[开发进度与验收证据](docs/product/v0.5.0-market-data-development.md)

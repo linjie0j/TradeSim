@@ -4,7 +4,7 @@
 
 **TradeSim** 是一个基于 Java Spring Boot 开发的证券模拟交易系统，旨在模拟证券交易平台的核心业务流程，包括用户管理、模拟账户、证券行情、买卖委托、成交撮合、资金管理、持仓管理及交易结算等。
 
-项目在同一个 Git 仓库维护 Vue 3 前端和 Spring Boot 模块化单体后端。后端提供 RESTful API，MySQL 负责业务数据持久化。TradeSim v0.5.0 的七个主要开发批次全部完成，现处于版本收尾阶段。Maven 和前端包版本均为 0.5.0。v0.4.0 已提供模拟证券账户、资金初始化、转入转出及流水查询。v0.5.0 已实现 BaoStock 采集、JSONL 校验与证券分类、MyBatis 事务导入、同步日志、人工 CLI、日线调度和证券与行情查询 API。`/api/v1` 写请求沿用公共 Origin 校验。
+项目包含 Vue 3 前端和 Spring Boot 模块化单体后端，业务数据保存在 MySQL。当前版本 **v0.6.0** 使用 JWT Cookie 认证。用户、证券账户、模拟资金、BaoStock 行情和同步任务继续使用原有 API 路径。
 
 本项目定位为个人 Java 后端工程实践项目，同时作为学习 Java 后端开发、数据库设计、事务管理、并发控制及业务系统架构的长期实践项目。
 
@@ -65,7 +65,7 @@ TradeSim 希望实现一个具有真实证券交易业务特征的模拟交易�
 | Lombok | 项目依赖 | 简化 Java 样板代码 |
 | Jackson | Jackson 3 | JSON 序列化与反序列化 |
 | Spring Security Crypto | 项目依赖 | BCrypt 密码哈希（不引入 Spring Security 认证框架） |
-| Servlet HttpSession | 服务端内存会话 | `JSESSIONID` Cookie 认证 |
+| Auth0 java-jwt | HS256 JWT | HttpOnly Cookie 认证与 MySQL 撤销 |
 | Maven | 项目 Wrapper 使用 Maven 3.10.2 | 项目构建与依赖管理 |
 | Python / BaoStock | 3.13.9 / 0.9.4（采集验收） | 证券基础信息、交易日历和日线采集 |
 
@@ -103,7 +103,7 @@ TradeSim 希望实现一个具有真实证券交易业务特征的模拟交易�
 
 以下技术不属于当前已经完成的技术实现，将根据业务发展逐步引入：
 
-- JWT、Refresh Token、Spring Security 认证框架及复杂 RBAC 按实际认证与权限需求评估。
+- Refresh Token、Spring Security 认证框架及复杂 RBAC 按实际认证与权限需求评估。
 - Redis 按行情缓存或多实例会话等实际需求评估。
 - Nginx：前后端部署及反向代理。
 - Docker：应用容器化部署。
@@ -178,9 +178,9 @@ MySQL
 
 ### 3.3 身份认证路线
 
-依据 [ADR-001](docs/decisions/ADR-001-session-authentication-v0.1.0.md)，v0.1.0 使用 Servlet HttpSession。服务端内存会话只保存用户 ID，空闲超时为 30 分钟，仅通过 `JSESSIONID` Cookie 跟踪。登录成功创建会话或轮换 Session ID，查询当前用户时检查最新账户状态。退出销毁会话并清理 Cookie，重复退出仍返回成功。应用重启后内存会话失效。认证相关响应使用 `Cache-Control: no-store`。
+v0.6.0 通过 HS256 签发固定有效期的 JWT，由浏览器保存在 HttpOnly Cookie 中。鉴权逐请求验证 JWT、MySQL 撤销记录及用户状态。退出先持久化撤销，再清除 Cookie。[JWT 架构决策](docs/decisions/ADR-003-jwt-authentication-v0.6.0.md)
 
-[ADR-002](docs/decisions/ADR-002-business-first-development.md) 将 v0.2.0 用于前端基础建设与联调，继续复用 Session。JWT 的引入按后续实际需求评估。
+历史决策见 [ADR-001](docs/decisions/ADR-001-session-authentication-v0.1.0.md) 和 [ADR-002](docs/decisions/ADR-002-business-first-development.md)。
 
 本地开发时，浏览器访问 **http://localhost:5173**，前端通过 Axios 向同源的 `/api/v1` 发起请求，Vite 将 `/api` 转发到 **http://localhost:8080**。浏览器自动处理 HttpOnly 会话 Cookie。前端通过查询当前用户恢复内存中的身份状态，并在进入受保护路由或返回标签页时重新验证。
 
@@ -203,6 +203,7 @@ TradeSim/
 ├── src/test/java/com/tradesim/            # Java 单元与集成测试
 ├── sql/
 │   ├── schema.sql                         # v0.4.0 基础四表
+│   ├── v0.6.0-jwt-revocation.sql          # JWT 撤销记录
 │   └── v4.1-market-data.sql               # v0.5.0 市场四表冻结基线
 ├── docs/                                 # API、产品、数据库、决策、参考和验收
 ├── CHANGELOG.md
@@ -266,7 +267,7 @@ TradeSim/
 - [x] 用户注册集成测试
 - [x] Apifox 注册接口验收
 
-- [x] 登录、Session 轮换与失效、当前用户查询、幂等退出
+- [x] 登录、JWT 签发与撤销、当前用户查询、幂等退出
 - [x] 账户状态检查与数据库故障异常处理
 - [x] 四条接口的 HTTP 集成测试与 Apifox 联调
 
@@ -283,7 +284,7 @@ v0.1.0 用户模块本地综合验收共 84 项测试通过，失败、异常及
 
 - 受保护路由 `/account` 提供开户、账户详情、改名和销户。已销户账户保留历史记录，只可查询。
 - 首页根据本人账户查询结果提供开户、账户管理、历史账户和失败重试入口。
-- 公共 Origin 白名单覆盖 `/api/v1/**` 写请求。账户接口沿用现有 Session 认证。
+- 公共 Origin 白名单覆盖 `/api/v1/**` 写请求。账户接口复用公共认证。
 
 #### 模拟资金（v0.4.0）
 
@@ -304,13 +305,14 @@ v0.1.0 用户模块本地综合验收共 84 项测试通过，失败、异常及
 | v0.3.0 | 模拟证券账户 |
 | v0.4.0 | 资金管理、事务、并发与幂等 |
 | v0.5.0 | 证券信息与行情 |
-| v0.6.0 | 交易委托、撤单及冻结 |
-| v0.7.0 | 模拟成交与持仓 |
+| v0.6.0 | JWT 身份认证、Cookie 和 MySQL 撤销 |
+| 待定 | 交易委托、撤单及冻结 |
+| 待定 | 模拟成交与持仓 |
 | v0.8.0 | 资产统计与投资分析 |
 | v0.9.0 | 清算对账与风控 |
 | v1.0.0 | 完整系统测试、优化及部署发布 |
 
-独立撮合引擎继续保留为项目长期目标，具体版本归属在相关业务设计阶段确定。
+下一版本计划评估 Redis 在认证撤销和查询性能上的应用。独立撮合引擎仍为长期目标，交易业务版本在设计阶段确定。
 
 注：版本规划是目标路线，不代表相关功能已经实现。
 
@@ -368,7 +370,9 @@ cd TradeSim
 2. 先创建用户、账户、资金账户和资金流水四张基础表。`schema.sql` 里的 `USE`、建表名和外键引用有显式库名，初始化 `trade_sim_test` 时使用统一指向测试库的执行副本。[基础初始化脚本](sql/schema.sql)
 3. 然后创建证券、日线、交易日历及同步日志四张市场表。冻结原件指向 `trade_sim_test`，开发库使用明确指向 `trade_sim` 的已验收执行副本。执行前核对所有目标库和外键引用。[V4.1 初始化说明](docs/database/v0.5.0-market-database-design.md#初始化顺序)
 
-### 6.4 配置数据库连接
+4. 在选定的目标库执行 [v0.6.0 JWT 撤销迁移](docs/database/v0.6.0-jwt-revocation-migration.md)。已有 v0.5.0 实例只需执行这条迁移。先验证 `trade_sim_test`，开发库的迁移需要负责人确认。
+
+### 6.4 配置数据库与 JWT
 
 打开：
 
@@ -376,13 +380,13 @@ cd TradeSim
 src/main/resources/application.yml
 ```
 
-根据本地 MySQL 环境配置数据源连接信息，并在启动后端的终端中设置 `DB_PASSWORD` 环境变量。
+根据本地 MySQL 环境配置数据源连接信息，并在启动后端的终端中设置 `DB_PASSWORD`。JWT 密钥、有效期、同源 HTTPS 和 Origin 白名单的配置见 [运行环境配置](docs/decisions/ADR-003-jwt-authentication-v0.6.0.md#运行环境配置)。
 
 数据库用户名和密码应使用本地配置或环境变量管理，不要将真实密码提交到 GitHub。
 
 ### 6.5 同时启动前后端
 
-1. 启动本地 MySQL，已有开发库可直接复用。首次使用时初始化 `trade_sim`，并配置 `DB_PASSWORD`。在仓库根目录启动后端。Windows PowerShell 使用 `.\mvnw.cmd spring-boot:run`，macOS 或 Linux 使用 `./mvnw spring-boot:run`。后端默认监听 http://localhost:8080。也可在打包后运行 `java -jar target/tradesim-0.5.0.jar`。
+1. 启动本地 MySQL，完成目标库迁移并设置 `DB_PASSWORD` 和 `TRADESIM_JWT_SECRET`。本地 HTTP 在 PowerShell 执行 `$env:SPRING_PROFILES_ACTIVE = "local"`，再运行 `.\mvnw.cmd spring-boot:run`。也可用 `java -jar target/tradesim-0.6.0.jar --spring.profiles.active=local`。后端默认端口 8080。
 2. 保持后端运行，另开一个终端，从仓库根目录启动前端。
 
 ```bash
@@ -409,7 +413,7 @@ macOS / Linux：
 ./mvnw test
 ```
 
-数据库集成测试与浏览器写操作验收使用本机 `trade_sim_test`。先初始化独立测试库并设置 `DB_PASSWORD`。测试数据库守卫检查实际 JDBC 连接；浏览器验收后端仅监听回环地址。测试使用独立用户名并清理创建的数据。
+数据库集成测试与浏览器写操作验收使用本机 `trade_sim_test`。先初始化独立测试库、应用 JWT 撤销迁移并设置 `DB_PASSWORD`。Maven 测试使用独立的测试配置。测试数据库守卫检查实际 JDBC 连接；浏览器验收后端仅监听回环地址。测试使用独立用户名并清理创建的数据。
 
 2026-12-06 本地 v0.3.0 验收通过。Maven `clean test` 通过 144 项，失败、错误和跳过均为 0。Python 隔离 HTTP 回归通过 112 项，报告成功生成且进程退出码为 0。前端生产构建成功，Chrome 完成 9 组隔离浏览器检查，包括账户生命周期、会话失效、停用、网络及数据库故障和 CSRF。验收结束后 `trade_sim_test` 用户与账户均为 0 行。
 
@@ -417,19 +421,19 @@ v0.4.0 本地验收通过前端生产构建、Maven 299 项、旧版 Python HTTP
 
 第四批市场专项 105/105，Maven `clean test` 和带测试 `package` 各 404/404。完整结果与实机环境见[第四批验收报告](docs/testing/v0.5.0-stage3-batch4-acceptance.md)。
 
-发布前执行 `./mvnw clean verify`，Windows PowerShell 使用 `.\mvnw.cmd clean verify`。打包后产物路径为 `target/tradesim-0.5.0.jar`。JDK 17 和 MySQL 8.0 实际运行兼容性仍待验证。
+使用 `./mvnw clean verify` 或 Windows 上的 `.\mvnw.cmd clean verify` 构建 `target/tradesim-0.6.0.jar`。执行结果见 [开发阶段验收](docs/testing/v0.6.0-acceptance.md)和[最终发布前验收](docs/testing/v0.6.0-final-release-acceptance.md)。
 
 ---
 
 ## 七、API 接口
 
-当前 HTTP 接口覆盖用户、账户、模拟资金和证券行情。前端已对接 `/api/v1` 用户接口、[A001–A004 模拟证券账户接口](docs/api/v0.3.0-account-api.md)及 [F001–F005 模拟资金接口](docs/api/v0.4.0-fund-api.md)。[S001–S004 证券与行情查询 API](docs/api/v0.5.0-security-market-api.md)沿用 Session 认证，已由第七批证券行情页面调用。非浏览器客户端的写请求需显式发送可信 Origin，默认为 `Origin: http://localhost:5173`。部署时可用 `TRADESIM_CSRF_TRUSTED_ORIGINS` 配置逗号分隔的可信来源。详见 [API 规范](docs/api/api-conventions.md#52-写请求-origin-校验)。登录通过 `Set-Cookie` 设置 `JSESSIONID`，响应 JSON 的 `data` 为 `null`。
+当前接口覆盖 [U001–U004 用户](docs/api/v0.6.0-user-api.md)、[A001–A004 证券账户](docs/api/v0.3.0-account-api.md)、[F001–F005 模拟资金](docs/api/v0.4.0-fund-api.md) 和 [S001–S004 证券行情](docs/api/v0.5.0-security-market-api.md)。所有受保护接口遵循 v0.6.0 的 [JWT 与 Origin 约定](docs/api/api-conventions.md#5-认证与授权)。
 
 | 方法 | 接口 | 功能 | 当前状态 |
 |---|---|---|---|
 | POST | `/api/v1/users` | 用户注册 | 已验收 |
 | POST | `/api/v1/auth/login` | 用户登录 | 已验收 |
-| GET | `/api/v1/users/me` | 获取当前用户（Session Cookie） | 已验收 |
+| GET | `/api/v1/users/me` | 获取当前用户（JWT Cookie） | 已验收 |
 | POST | `/api/v1/auth/logout` | 用户退出登录 | 已验收 |
 
 ### 用户注册
@@ -550,7 +554,7 @@ git push origin main
 - 优先保证业务逻辑正确，再考虑性能优化。
 - 重要业务操作使用数据库事务。
 - 关键业务数据必须具备必要的数据库约束。
-- 密码、密码哈希、JSESSIONID、未来 Token 等敏感信息不得写入日志。
+- 密码、密码哈希、JWT、签名密钥 等敏感信息不得写入日志。
 - 新功能应包含必要的单元测试和集成测试。
 - 完成阶段任务后同步更新文档。
 - 避免过早引入复杂架构和不必要的技术。
@@ -611,7 +615,7 @@ TradeSim 不仅是一个用户管理系统，最终目标是实现一个具有�
 Origin 校验覆盖现有写接口。公开部署前需要落实并验证以下措施。
 
 - 配置实际前端的可信 Origin，并核对反向代理转发原始 Origin。
-- 跨 Origin 联调时，明确允许的来源和凭证策略。公开访问使用 HTTPS，并启用 `SESSION_COOKIE_SECURE=true`，验证反向代理下的 Cookie 行为。
+- 跨 Origin 联调时，明确允许的来源和凭证策略。公开访问使用 HTTPS 并验证默认 Secure Cookie、可信 Origin 和反向代理行为。
 - 增加登录频率限制，评估用户名枚举与认证耗时差异。
 - 为应用配置最小权限数据库账号，明确会话生命周期、应用重启后的重新登录以及多实例部署时的会话管理。
 - 验证目标 MySQL 的二进制日志配置及资金事务运行条件。
@@ -630,4 +634,4 @@ TradeSim 是个人学习与工程实践项目，主要用于探索 Java 后端�
 
 **Author:** HeHe
 
-**Current Version:** v0.5.0（七个主要开发批次已完成，版本收尾中）
+**Current Version:** v0.6.0
