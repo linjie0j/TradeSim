@@ -69,7 +69,7 @@ function prevented(message) {
 }
 
 export function useFund({ includeFlows = true, trackPending = true } = {}) {
-  const { currentUser, identityVersion, refreshUser, handleSessionError } = useAuth()
+  const { currentUser, identityVersion, refreshUser } = useAuth()
   const state = ref('loading')
   const account = ref(null)
   const balances = ref(null)
@@ -137,7 +137,7 @@ export function useFund({ includeFlows = true, trackPending = true } = {}) {
       }
       flowPage.value = result
     } catch (error) {
-      if (current() && !handleSessionError(error)) flowError.value = errorText(error)
+      if (current() && !error.authFailure) flowError.value = errorText(error)
     } finally {
       if (current()) flowLoading.value = false
     }
@@ -166,7 +166,7 @@ export function useFund({ includeFlows = true, trackPending = true } = {}) {
       state.value = snapshot.state
       await loadFlows(requestedPage.value, requestedSize.value)
     } catch (error) {
-      if (error !== stale && isCurrent(context) && sequence === querySequence && !handleSessionError(error)) {
+      if (error !== stale && isCurrent(context) && sequence === querySequence && !error.authFailure) {
         state.value = 'error'
         queryError.value = errorText(error)
       }
@@ -199,7 +199,7 @@ export function useFund({ includeFlows = true, trackPending = true } = {}) {
     try {
       await operation(context)
     } catch (error) {
-      if (error !== stale && isCurrent(context) && !handleSessionError(error)) {
+      if (error !== stale && isCurrent(context) && !error.authFailure) {
         setNotice('error', errorText(error))
         if (error.prevented) await load({ firstPage: true })
       }
@@ -225,7 +225,7 @@ export function useFund({ includeFlows = true, trackPending = true } = {}) {
         setNotice('success', '模拟资金已初始化。')
       } catch (error) {
         assertCurrent(context)
-        if (handleSessionError(error)) return
+        if (error.authFailure) return
         setNotice('warning', '正在重新查询实际资金状态。' + errorText(error))
       }
 
@@ -258,7 +258,7 @@ export function useFund({ includeFlows = true, trackPending = true } = {}) {
         if (!matchesTransfer(flow, pendingOperation)) throw new Error('服务器流水与原资金请求不匹配。')
       } catch (error) {
         assertCurrent(context)
-        if (handleSessionError(error)) return
+        if (error.authFailure) return
         if (businessError(error, 409, 2006)) {
           const marked = markPendingFundConflict(pendingOperation)
           setNotice('error', '原资金请求存在幂等冲突，请人工核对。'

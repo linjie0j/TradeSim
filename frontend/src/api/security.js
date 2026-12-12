@@ -1,13 +1,6 @@
 import request from '../utils/request'
-import { useAuth } from '../composables/useAuth'
-
-async function query(path, params) {
-  try {
-    return await request.get(path, { params })
-  } catch (error) {
-    useAuth().handleSessionError(error)
-    throw error
-  }
+function query(path, params) {
+  return request.get(path, { params })
 }
 
 export const findSecurities = params => query('/securities', params)

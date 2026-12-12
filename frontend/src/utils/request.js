@@ -7,6 +7,20 @@ const request = axios.create({
   withCredentials: true
 })
 
+export function observeAuthFailures(getIdentityVersion, onFailure) {
+  request.interceptors.request.use(config => {
+    config.identityVersion = getIdentityVersion()
+    return config
+  })
+  request.interceptors.response.use(undefined, error => {
+    if (error.authFailure && !error.config?.publicRequest
+        && error.config?.identityVersion === getIdentityVersion()) {
+      onFailure(error.authFailure)
+    }
+    return Promise.reject(error)
+  })
+}
+
 // 统一构建请求异常
 function createError(message, status, code) {
   const error = new Error(message)
@@ -77,6 +91,12 @@ request.interceptors.response.use(
     // A proxy error or malformed response cannot prove that a write was rejected.
     failure.businessResponse = Number.isInteger(data?.code) && data.code !== 0
       && typeof data.message === 'string' && data.data === null
+    failure.config = error.config && {
+      publicRequest: error.config.publicRequest,
+      identityVersion: error.config.identityVersion
+    }
+    if (status === 401) failure.authFailure = data?.code === 1006 ? 'required' : 'expired'
+    if (status === 403 && data?.code === 1005) failure.authFailure = 'disabled'
     return Promise.reject(failure)
   }
 )

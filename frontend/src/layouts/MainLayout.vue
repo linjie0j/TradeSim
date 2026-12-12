@@ -65,7 +65,7 @@ async function confirmLogout() {
   logoutError.value = ''
 
   try {
-    // 必须先由后端销毁真实 Session
+    // 等待后端确认撤销 JWT
     await logout()
 
     clearUser()
@@ -86,7 +86,7 @@ async function confirmLogout() {
   }
 }
 
-// 账户 API 与标签页验证共用身份失效后的跳转。
+// API 与标签页验证共用身份失效后的跳转。
 watch(currentUser, (user, previousUser) => {
   const reason = sessionIssue.value
   if (user || !previousUser || !reason || !route.meta.requiresAuth) return
@@ -98,7 +98,7 @@ watch(currentUser, (user, previousUser) => {
 })
 
 // 用户重新进入浏览器标签页时验证身份
-async function verifySession() {
+async function verifyIdentity() {
   if (checking.value
       || loggingOut.value
       || logoutVisible.value) return
@@ -119,7 +119,7 @@ async function verifySession() {
 
 function onVisibilityChange() {
   if (document.visibilityState === 'visible') {
-    verifySession()
+    verifyIdentity()
   }
 }
 
@@ -200,7 +200,7 @@ onUnmounted(() => {
       </nav>
 
       <div class="sidebar-footer">
-        <div class="version-label">TradeSim v0.5.0</div>
+        <div class="version-label">TradeSim v0.6.0</div>
         <div>证券模拟交易平台</div>
       </div>
     </aside>
@@ -240,7 +240,7 @@ onUnmounted(() => {
           <el-button
             type="primary"
             :loading="checking"
-            @click="verifySession"
+            @click="verifyIdentity"
           >
             重新验证
           </el-button>

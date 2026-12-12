@@ -38,7 +38,7 @@ function describeError(error) {
 }
 
 export function useAccount() {
-  const { currentUser, identityVersion, handleSessionError } = useAuth()
+  const { currentUser, identityVersion } = useAuth()
 
   const state = ref('loading')
   const account = ref(null)
@@ -77,7 +77,7 @@ export function useAccount() {
         account.value = data
         state.value = data ? (data.status === 'ACTIVE' ? 'active' : 'closed') : 'notOpened'
       } catch (error) {
-        if (version !== generation || handleSessionError(error)) return
+        if (version !== generation || error.authFailure) return
 
         queryError.value = describeError(error)
         state.value = 'error'
@@ -110,7 +110,7 @@ export function useAccount() {
       await load()
       return version === generation
     } catch (error) {
-      if (version !== generation || handleSessionError(error)) return false
+      if (version !== generation || error.authFailure) return false
 
       const conflict = error.status === 409 && (error.code === 2001 || error.code === 2003)
       const missing = error.status === 404 && error.code === 2002

@@ -68,7 +68,7 @@ async function handleLogin() {
     clearUser()
     form.password = ''
 
-    // 登录成功后必须验证真实 Session
+    // 登录成功后通过当前用户接口确认 Cookie 身份
     const user = await refreshUser()
 
     if (!user) {

@@ -1,5 +1,6 @@
 import { ref, readonly } from 'vue'
 import { getCurrentUser } from '../api/user'
+import { observeAuthFailures } from '../utils/request'
 
 const currentUser = ref(null)
 const sessionIssue = ref('')
@@ -15,16 +16,13 @@ function clearUser(reason = '') {
   sessionIssue.value = reason
 }
 
-function handleSessionError(error) {
-  let reason
-  if (error.status === 401 && error.code === 1006) reason = 'required'
-  if (error.status === 401 && error.code === 1007) reason = 'expired'
-  if (error.status === 403 && error.code === 1005) reason = 'disabled'
-  if (!reason) return false
-
-  clearUser(reason)
-  return true
-}
+observeAuthFailures(() => identityVersion.value, reason => {
+  // 浏览器也可能已删除到期 Cookie。已有身份时按过期处理。
+  if (reason === 'required' && (currentUser.value || sessionIssue.value === 'expired')) {
+    reason = 'expired'
+  }
+  if (currentUser.value || sessionIssue.value !== reason) clearUser(reason)
+})
 
 // 合并同时发起的身份验证请求。
 async function refreshUser() {
@@ -44,7 +42,7 @@ async function refreshUser() {
       sessionIssue.value = ''
       return user
     } catch (error) {
-      if (version !== identityVersion.value || handleSessionError(error)) return null
+      if (version !== identityVersion.value || error.authFailure) return null
       throw error
     } finally {
       if (version === identityVersion.value) pending = null
@@ -60,7 +58,6 @@ export function useAuth() {
     sessionIssue: readonly(sessionIssue),
     identityVersion: readonly(identityVersion),
     refreshUser,
-    clearUser,
-    handleSessionError
+    clearUser
   }
 }

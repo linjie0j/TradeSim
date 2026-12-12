@@ -13,11 +13,11 @@ npm ci
 npm run dev
 ```
 
-浏览器访问 http://localhost:5173。Vite 将同源的 `/api` 请求转发至本地后端，API 继续使用 `/api/v1`。证券行情前端通过 S001–S004 Session GET 接口获取真实开发库数据，列表由后端分页。执行 `npm run build` 可将静态文件构建至 `dist/`。Vite 转发浏览器原始 Origin。浏览器写操作验收时，将 `TRADESIM_VITE_API_TARGET` 指向已确认连接 `trade_sim_test` 的专用回环后端。
+浏览器访问 http://localhost:5173。Vite 将同源的 `/api` 请求转发至本地后端，API 继续使用 `/api/v1`。证券行情前端通过 S001–S004 GET 接口获取真实开发库数据，列表由后端分页。执行 `npm run build` 可将静态文件构建至 `dist/`。Vite 转发浏览器原始 Origin。浏览器写操作验收时，将 `TRADESIM_VITE_API_TARGET` 指向已确认连接 `trade_sim_test` 的专用回环后端。
 
 ## 认证与页面
 
-认证使用后端 Servlet HttpSession 和浏览器管理的 HttpOnly `JSESSIONID` Cookie。前端通过 `GET /api/v1/users/me` 获取或恢复身份，在访问受保护路由或回到标签页时重新验证。退出由后端销毁会话。普通网络故障会提示验证失败，并提供重试入口。
+浏览器通过 HttpOnly `TRADESIM_ACCESS_TOKEN` Cookie 发送 JWT。前端调用 `GET /api/v1/users/me` 恢复或验证身份。Axios 统一处理保护接口的 401，失效后返回登录页。确认退出时由后端先持久化撤销，随后清除 Cookie。验证遇到网络故障时提供重试入口。
 
 | 路径 | 页面 |
 |---|---|
@@ -33,7 +33,7 @@ npm run dev
 
 首页根据本人账户及资金状态提供开户、初始化、资金管理和历史查询入口。证券行情列表已开放，委托和持仓入口仍处于禁用状态。
 
-资金页按真实用户 ID 和证券账户 ID 将待确认业务存入本标签页的 `sessionStorage`。结果未知时可回到原账户用原 UUID、金额和操作类型主动重试。确认成功后通过 F002 和 F005 获取实际余额及流水。跨标签页共享 Session，身份查询和资金写入分别使用独立 HTTP 请求。
+资金页按真实用户 ID 和证券账户 ID 将待确认业务存入本标签页的 `sessionStorage`。结果未知时可回到原账户用原 UUID、金额和操作类型主动重试。确认成功后通过 F002 和 F005 获取实际余额及流水。同一浏览器的标签页共享认证 Cookie，身份查询和资金写入分别使用独立 HTTP 请求。
 
 销户前核对资金状态和待确认记录。账户可在未初始化或可用与冻结资金均为零时申请销户，最终由 A004 判定。
 
