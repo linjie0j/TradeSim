@@ -60,6 +60,12 @@ const router = createRouter({
           }
         },
         {
+          path: 'watchlist',
+          name: 'watchlist',
+          component: () => import('../views/market/WatchlistView.vue'),
+          meta: { title: '自选证券' }
+        },
+        {
           path: 'profile',
           name: 'profile',
           component: () => import('../views/user/ProfileView.vue'),

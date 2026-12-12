@@ -42,7 +42,6 @@ const initial = computed(
 )
 
 const businessMenus = [
-  { name: '我的自选', mark: '自选' },
   { name: '模拟交易', mark: '交易' },
   { name: '交易委托', mark: '委托' },
   { name: '证券持仓', mark: '持仓' }
@@ -175,6 +174,11 @@ onUnmounted(() => {
           <span>证券行情</span>
         </RouterLink>
 
+        <RouterLink class="nav-item" to="/watchlist">
+          <span class="nav-mark">自</span>
+          <span>自选证券</span>
+        </RouterLink>
+
         <button
           v-for="item in businessMenus"
           :key="item.name"
@@ -200,7 +204,7 @@ onUnmounted(() => {
       </nav>
 
       <div class="sidebar-footer">
-        <div class="version-label">TradeSim v0.6.0</div>
+        <div class="version-label">TradeSim v0.7.0</div>
         <div>证券模拟交易平台</div>
       </div>
     </aside>
@@ -264,7 +268,7 @@ onUnmounted(() => {
     >
       <p class="logout-description">
         退出后需要重新登录才能访问系统。
-        当前服务端会话将被销毁。
+        当前 JWT 将被撤销，其他设备不受影响。
       </p>
 
       <el-alert

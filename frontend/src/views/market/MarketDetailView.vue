@@ -2,6 +2,7 @@
 import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { getDailyBars, getLatestDailyBar, getSecurity } from '../../api/security'
+import WatchlistButton from '../../components/market/WatchlistButton.vue'
 import DailyBarTable from '../../components/market/DailyBarTable.vue'
 import DailyCandleChart from '../../components/market/DailyCandleChart.vue'
 import {
@@ -123,7 +124,8 @@ onBeforeUnmount(() => { revision++ })
 
 <template>
   <div class="detail-page">
-    <RouterLink class="back-link" :to="{ name: 'market' }">← 返回证券列表</RouterLink>
+    <RouterLink v-if="route.query.from === 'watchlist'" class="back-link" to="/watchlist">← 返回自选证券</RouterLink>
+    <RouterLink v-else class="back-link" :to="{ name: 'market' }">← 返回证券列表</RouterLink>
     <section v-if="detailState === 'loading'" class="surface panel" role="status">正在加载证券信息…</section>
     <section v-else-if="detailState === 'error'" class="surface panel" role="alert">
       <h1>{{ detailError }}</h1>
@@ -139,6 +141,7 @@ onBeforeUnmount(() => { revision++ })
           <div class="status-tags">
             <el-tag effect="plain" :type="security.listingStatus === 'LISTED' ? 'success' : 'info'">{{ listingLabels[security.listingStatus] }}</el-tag>
             <el-tag effect="plain" :type="security.currentStStatus === 'ST' ? 'danger' : 'info'">{{ stLabels[security.currentStStatus] }}</el-tag>
+            <WatchlistButton :key="security.securityId" :security="security" />
           </div>
         </header>
         <dl class="info-grid">
@@ -201,7 +204,7 @@ onBeforeUnmount(() => { revision++ })
 .security-title p, .quote-date { color: #526680; font-size: 13px; margin: 0 0 8px; }
 .security-title h1 { margin: 0; font-size: 28px; color: #1b2d46; }
 .security-title h1 span { font-size: .65em; color: #516d9b; font-variant-numeric: tabular-nums; }
-.status-tags { display: flex; flex-wrap: wrap; gap: 8px; }
+.status-tags { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
 .info-grid, .quote-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; margin: 20px 0 0; }
 .info-grid dt, .quote-grid dt { font-size: 12px; color: #526680; margin-bottom: 8px; }
 .info-grid dd, .quote-grid dd { margin: 0; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }

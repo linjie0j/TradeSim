@@ -13,16 +13,21 @@ import java.util.List;
 @Mapper
 public interface SecurityMapper {
 
+    String ORDINARY_STOCK = """
+        listing_status = 'LISTED' AND current_st_status = 'NORMAL'
+          AND security_type = 'STOCK'
+          AND ((exchange = 'SSE' AND board IN ('MAIN', 'STAR'))
+            OR (exchange = 'SZSE' AND board IN ('MAIN', 'CHINEXT')))
+        """;
+
     @Select("SELECT * FROM security WHERE id = #{securityId}")
     Security findById(@Param("securityId") long securityId);
 
     @Select("""
         <script>
         SELECT * FROM security
-        WHERE listing_status = 'LISTED' AND current_st_status = 'NORMAL'
-          AND security_type = 'STOCK'
-          AND ((exchange = 'SSE' AND board IN ('MAIN', 'STAR'))
-            OR (exchange = 'SZSE' AND board IN ('MAIN', 'CHINEXT')))
+        WHERE
+        """ + ORDINARY_STOCK + """
         <if test="keyword != null">
           AND (LOCATE(#{keyword}, code) > 0 OR LOCATE(#{keyword}, name) > 0)
         </if>
