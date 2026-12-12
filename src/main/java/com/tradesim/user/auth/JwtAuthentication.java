@@ -38,7 +38,8 @@ public class JwtAuthentication {
             throw new BusinessException(ErrorCode.TOKEN_INVALID);
         }
         try {
-            return new AuthenticatedUser(token.userId(), users.getCurrentUser(token.userId()));
+            return new AuthenticatedUser(token.userId(), token.version(),
+                    users.getCurrentUser(token.userId(), token.version()));
         } catch (BusinessException e) {
             if (e.getErrorCode() == ErrorCode.USER_DISABLED || e.getErrorCode() == ErrorCode.TOKEN_INVALID) {
                 // Preserve invalidation when a stopped or deleted account presents a token.
@@ -48,15 +49,19 @@ public class JwtAuthentication {
         }
     }
 
-    public ResponseCookie login(long userId, HttpServletRequest request) {
+    public ResponseCookie login(UserService.LoginIdentity identity, HttpServletRequest request) {
         // Replace the credential already held by this client after password verification.
-        var token = tokens.issue(userId);
+        var token = tokens.issue(identity.userId(), identity.tokenVersion());
         revokePresentedToken(request);
         return cookie(request, token.value(), tokens.remainingSeconds(token));
     }
 
     public ResponseCookie logout(HttpServletRequest request) {
         revokePresentedToken(request);
+        return clearCookie(request);
+    }
+
+    public ResponseCookie clearCookie(HttpServletRequest request) {
         return cookie(request, "", 0);
     }
 
@@ -97,7 +102,7 @@ public class JwtAuthentication {
         return credential;
     }
 
-    record AuthenticatedUser(long userId, UserInfoVO userInfo) {}
+    record AuthenticatedUser(long userId, int tokenVersion, UserInfoVO userInfo) {}
 
     private ResponseCookie cookie(HttpServletRequest request, String value, long maxAge) {
         return ResponseCookie.from(COOKIE, value)

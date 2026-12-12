@@ -7,3 +7,6 @@ export function register(data) {
 export function getCurrentUser() {
   return request.get('/users/me')
 }
+export function changePassword({ currentPassword, newPassword }) {
+  return request.patch('/users/me/password', { currentPassword, newPassword })
+}

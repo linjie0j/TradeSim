@@ -53,18 +53,20 @@ public class JwtTokens {
                 .withClaimPresence("sub")
                 .withClaimPresence("jti")
                 .withClaimPresence("iat")
-                .withClaimPresence("exp");
+                .withClaimPresence("exp")
+                .withClaimPresence("ver");
         this.verifier = verification.build(clock);
     }
 
-    IssuedToken issue(long userId) {
-        if (userId <= 0) {
-            throw new IllegalArgumentException("JWT requires a positive user ID");
+    IssuedToken issue(long userId, int version) {
+        if (userId <= 0 || version < 0) {
+            throw new IllegalArgumentException("JWT requires a positive user ID and nonnegative version");
         }
         Instant issuedAt = clock.instant().truncatedTo(ChronoUnit.SECONDS);
         Instant expiresAt = issuedAt.plus(ttl);
         String token = JWT.create()
                 .withSubject(Long.toString(userId))
+                .withClaim("ver", version)
                 .withJWTId(UUID.randomUUID().toString())
                 .withIssuedAt(issuedAt)
                 .withExpiresAt(expiresAt)
@@ -90,7 +92,11 @@ public class JwtTokens {
                     || issuedAt == null || expiresAt == null || !expiresAt.isAfter(issuedAt)) {
                 throw new BusinessException(ErrorCode.TOKEN_INVALID);
             }
-            return new VerifiedToken(userId, jti, expiresAt.getEpochSecond());
+            // asInt() can silently narrow a fractional or out-of-range number.
+            if (!(jwt.getClaim("ver").as(Object.class) instanceof Integer version) || version < 0) {
+                throw new BusinessException(ErrorCode.TOKEN_INVALID);
+            }
+            return new VerifiedToken(userId, jti, expiresAt.getEpochSecond(), version);
         } catch (JWTVerificationException | IllegalArgumentException e) {
             // JWT decoder exceptions may contain token text. Expose only the business error.
             throw new BusinessException(ErrorCode.TOKEN_INVALID);
@@ -127,5 +133,5 @@ public class JwtTokens {
         }
     }
 
-    record VerifiedToken(long userId, String jti, long expiresAt) {}
+    record VerifiedToken(long userId, String jti, long expiresAt, int version) {}
 }

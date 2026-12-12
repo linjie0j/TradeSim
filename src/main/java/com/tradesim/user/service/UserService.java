@@ -1,8 +1,10 @@
 package com.tradesim.user.service;
 
+import com.tradesim.user.dto.ChangePasswordRequest;
 import com.tradesim.user.dto.RegisterRequest;
 import com.tradesim.user.dto.LoginRequest;
 import com.tradesim.user.vo.UserInfoVO;
+
 /**
  * 用户业务服务接口。
  *
@@ -11,14 +13,6 @@ import com.tradesim.user.vo.UserInfoVO;
  *
  * 本接口只负责声明业务方法，不负责具体业务逻辑实现。
  * 具体实现由 UserServiceImpl 类负责。
- *
- * TradeSim v0.1.0 用户模块计划提供以下业务能力：
- * 1. 用户注册。
- * 2. 用户登录。
- * 3. 当前用户信息查询。
- *
- * 当前开发阶段仅实现用户注册业务，
- * 登录及用户信息查询方法将在对应阶段逐步补充。
  */
 public interface UserService {
 
@@ -59,31 +53,12 @@ public interface UserService {
      */
     void register(RegisterRequest request);
 
-    /**
-     * 验证用户登录凭据。
-     *
-     * 登录成功时返回用户 ID。
-     * 登录失败时抛出对应的业务异常。
-     *
-     * 本方法负责凭据验证，与 HTTP 请求无关，
-     * 不返回密码哈希及完整用户实体。
-     *
-     * @param request 用户登录请求
-     * @return 登录成功的用户 ID
-     */
-    Long login(LoginRequest request);
+    /** 使用验证密码时的同一行快照签发 JWT。 */
+    record LoginIdentity(long userId, int tokenVersion) {}
 
+    LoginIdentity login(LoginRequest request);
 
-    /**
-     * 根据已经认证的用户 ID 查询当前用户信息。
-     *
-     * 查询数据库中的最新用户信息和账户状态，
-     * 每次都以数据库中的角色和状态为准。
-     *
-     * 用户不存在或已经停用时抛出对应业务异常。
-     *
-     * @param userId 服务端认证得到的用户 ID
-     * @return 当前用户信息 VO
-     */
-    UserInfoVO getCurrentUser(Long userId);
+    UserInfoVO getCurrentUser(Long userId, int tokenVersion);
+
+    void changePassword(long userId, int tokenVersion, ChangePasswordRequest request);
 }

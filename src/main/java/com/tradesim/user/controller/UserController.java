@@ -2,9 +2,15 @@ package com.tradesim.user.controller;
 
 import com.tradesim.pojo.Result;
 
+import com.tradesim.user.dto.ChangePasswordRequest;
 import com.tradesim.user.dto.RegisterRequest;
 import com.tradesim.user.service.UserService;
 import com.tradesim.user.auth.RequestAuthHelper;
+import com.tradesim.user.auth.JwtAuthentication;
+import com.tradesim.enums.ErrorCode;
+import com.tradesim.exception.BusinessException;
+import org.springframework.http.HttpHeaders;
+import org.springframework.web.bind.annotation.PatchMapping;
 import com.tradesim.user.vo.UserInfoVO;
 
 import jakarta.servlet.http.HttpServletRequest;
@@ -26,7 +32,7 @@ import org.springframework.web.bind.annotation.RestController;
 /**
  * 用户模块控制层。
  *
- * 负责用户注册及当前用户信息查询。
+ * 负责用户注册、当前用户信息查询及改密。
  * 公共 JWT 身份认证逻辑由 RequestAuthHelper 负责。
  */
 @RestController
@@ -37,6 +43,22 @@ public class UserController {
     private final UserService userService;
 
     private final RequestAuthHelper requestAuthHelper;
+    private final JwtAuthentication authentication;
+
+    @PatchMapping(value = "/me/password", consumes = MediaType.APPLICATION_JSON_VALUE,
+            produces = MediaType.APPLICATION_JSON_VALUE)
+    public ResponseEntity<Result<Void>> changePassword(HttpServletRequest request,
+            @Valid @RequestBody(required = false) ChangePasswordRequest body) {
+        if (!request.getParameterMap().isEmpty()) {
+            throw new BusinessException(ErrorCode.VALIDATION_FAILED);
+        }
+        userService.changePassword(requestAuthHelper.requireUserId(request),
+                requestAuthHelper.requireTokenVersion(request), body);
+        return ResponseEntity.ok()
+                .header(HttpHeaders.SET_COOKIE, authentication.clearCookie(request).toString())
+                .cacheControl(CacheControl.noStore())
+                .body(Result.success());
+    }
 
     /**
      * 注册新用户。

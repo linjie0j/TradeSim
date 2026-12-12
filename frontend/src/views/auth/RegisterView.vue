@@ -3,6 +3,7 @@ import { reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 
+import { validateNewPassword } from '../../utils/password'
 import AuthLayout from '../../layouts/AuthLayout.vue'
 import { register } from '../../api/user'
 
@@ -23,30 +24,7 @@ function validate() {
     return '用户名须为4至20位字母、数字或下划线'
   }
 
-  const passwordLength = Array.from(form.password).length
-
-  if (passwordLength < 8 || passwordLength > 64) {
-    return '密码须为8至64个字符'
-  }
-
-  if (!/[a-zA-Z]/.test(form.password)
-      || !/[0-9]/.test(form.password)) {
-    return '密码至少包含一个英文字母和一个数字'
-  }
-
-  if (new TextEncoder().encode(form.password).length > 72) {
-    return '密码的UTF-8编码长度不得超过72字节'
-  }
-
-  if (form.password.includes('\0')) {
-    return '密码包含非法字符'
-  }
-
-  if (form.password !== form.confirmPassword) {
-    return '两次输入的密码不一致'
-  }
-
-  return ''
+  return validateNewPassword(form.password, form.confirmPassword)
 }
 
 async function handleRegister() {

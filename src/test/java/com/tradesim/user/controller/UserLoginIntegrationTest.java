@@ -1064,7 +1064,16 @@ class UserLoginIntegrationTest {
     void rejectsExpiredJwtAndLegacySessionCookie() throws Exception {
         long userId = userMapper.findByUsername(testUsername).getId();
         Instant now = Instant.now();
-        String expired = JWT.create()
+        String legacy = JWT.create()
+                .withSubject(Long.toString(userId))
+                .withJWTId(UUID.randomUUID().toString())
+                .withIssuedAt(now.minusSeconds(1))
+                .withExpiresAt(now.plusSeconds(120))
+                .withIssuer("TradeSim")
+                .withAudience("TradeSim-Web")
+                .sign(Algorithm.HMAC256(Base64.getDecoder().decode(jwtSecret)));
+        assertMeFailure("TRADESIM_ACCESS_TOKEN=" + legacy, ErrorCode.TOKEN_INVALID);
+        String expired = JWT.create().withClaim("ver", 0)
                 .withSubject(Long.toString(userId))
                 .withJWTId(UUID.randomUUID().toString())
                 .withIssuedAt(now.minusSeconds(1801))

@@ -6,6 +6,7 @@ import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Options;
 import org.apache.ibatis.annotations.Param;
 import org.apache.ibatis.annotations.Select;
+import org.apache.ibatis.annotations.Update;
 
 /**
  * 系统用户数据访问接口。
@@ -17,6 +18,7 @@ import org.apache.ibatis.annotations.Select;
  * 1. 新增用户记录。
  * 2. 根据用户名查询用户。
  * 3. 根据用户 ID 查询用户。
+ * 4. 按版本原子更新密码和令牌版本。
  *
  * Mapper 层只负责数据访问，不负责用户名规范化、
  * 密码哈希、账户状态判断及其他业务规则。
@@ -99,6 +101,7 @@ public interface UserMapper {
                 id,
                 username,
                 password_hash,
+                token_version,
                 role,
                 status,
                 create_time,
@@ -137,6 +140,7 @@ public interface UserMapper {
                 id,
                 username,
                 password_hash,
+                token_version,
                 role,
                 status,
                 create_time,
@@ -147,4 +151,11 @@ public interface UserMapper {
     SysUser findById(
             @Param("id") Long id
     );
+
+    @Update("""
+            UPDATE sys_user
+            SET password_hash = #{hash}, token_version = token_version + 1
+            WHERE id = #{id} AND token_version = #{version} AND status = 'ACTIVE'
+            """)
+    int changePassword(@Param("id") long id, @Param("version") int version, @Param("hash") String hash);
 }

@@ -2,6 +2,7 @@ package com.tradesim.user.service.impl;
 
 import com.tradesim.enums.ErrorCode;
 import com.tradesim.exception.BusinessException;
+import com.tradesim.user.dto.ChangePasswordRequest;
 import com.tradesim.user.dto.RegisterRequest;
 import com.tradesim.user.entity.SysUser;
 import com.tradesim.user.mapper.UserMapper;
@@ -488,16 +489,16 @@ public class UserServiceImpl implements UserService {
      * 3. 查询数据库中的用户记录。
      * 4. 使用 BCrypt 验证密码。
      * 5. 检查账户状态。
-     * 6. 返回认证成功的用户 ID。
+     * 6. 返回认证成功的用户 ID 和令牌版本。
      *
      * 本方法只负责业务层身份验证，
      * Controller 在凭据验证成功后签发 JWT。
      *
      * @param request 用户登录请求
-     * @return 认证成功的用户 ID
+     * @return 认证成功的用户 ID 和令牌版本
      */
     @Override
-    public Long login(LoginRequest request) {
+    public LoginIdentity login(LoginRequest request) {
 
         // 1. 检查登录请求是否为空。
         if (request == null) {
@@ -564,8 +565,34 @@ public class UserServiceImpl implements UserService {
             );
         }
 
-        // 7. 仅返回认证成功的用户 ID。
-        return user.getId();
+        return new LoginIdentity(user.getId(), user.getTokenVersion());
+    }
+
+    @Override
+    @Transactional
+    public void changePassword(long userId, int tokenVersion, ChangePasswordRequest request) {
+        if (request == null) {
+            throw new BusinessException(ErrorCode.VALIDATION_FAILED);
+        }
+        String current = request.getCurrentPassword();
+        String next = request.getNewPassword();
+        validateLoginPassword(current);
+        validatePassword(next);
+
+        SysUser user = userMapper.findById(userId);
+        if (user == null || user.getTokenVersion() != tokenVersion) {
+            throw new BusinessException(ErrorCode.TOKEN_INVALID);
+        }
+        if (!passwordEncoder.matches(current, user.getPasswordHash())) {
+            throw new BusinessException(ErrorCode.CURRENT_PASSWORD_INCORRECT);
+        }
+        if (current.equals(next)) {
+            throw new BusinessException(ErrorCode.VALIDATION_FAILED);
+        }
+        // BCrypt 计算期间不持有行锁。同版本并发请求只有一个可以提交。
+        if (userMapper.changePassword(userId, tokenVersion, passwordEncoder.encode(next)) != 1) {
+            throw new BusinessException(ErrorCode.TOKEN_INVALID);
+        }
     }
 
     /**
@@ -623,13 +650,13 @@ public class UserServiceImpl implements UserService {
      * 防止已经停用的用户继续访问受保护接口。
      *
      * 本方法与 HTTP 请求无关，
-     * 会话失效由 Controller 层负责。
+     * 认证层负责处理令牌失效。
      *
      * @param userId 服务端认证获得的用户 ID
      * @return 当前用户信息 VO
      */
     @Override
-    public UserInfoVO getCurrentUser(Long userId) {
+    public UserInfoVO getCurrentUser(Long userId, int tokenVersion) {
 
         // 1. 防御性检查，拒绝非法认证用户 ID。
         if (userId == null || userId <= 0) {
@@ -642,7 +669,7 @@ public class UserServiceImpl implements UserService {
         SysUser user = userMapper.findById(userId);
 
         // 3. 用户已经不存在，当前认证凭证不再有效。
-        if (user == null) {
+        if (user == null || user.getTokenVersion() != tokenVersion) {
             throw new BusinessException(
                     ErrorCode.TOKEN_INVALID
             );

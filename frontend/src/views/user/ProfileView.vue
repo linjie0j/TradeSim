@@ -1,8 +1,43 @@
 <script setup>
-import { computed, inject } from 'vue'
+import { computed, inject, reactive, ref } from 'vue'
+import { useRouter } from 'vue-router'
+import { ElMessage } from 'element-plus'
 import { useAuth } from '../../composables/useAuth'
+import { changePassword } from '../../api/user'
+import { validateChange } from '../../utils/password'
 
-const { currentUser } = useAuth()
+const router = useRouter()
+const { currentUser, clearUser } = useAuth()
+const editing = ref(false)
+const saving = ref(false)
+const error = ref('')
+const form = reactive({ currentPassword: '', newPassword: '', confirmation: '' })
+const validation = computed(() => validateChange(form))
+
+function resetForm() {
+  form.currentPassword = form.newPassword = form.confirmation = ''
+  error.value = ''
+}
+
+async function submitPassword() {
+  if (saving.value || validation.value) return
+  saving.value = true
+  error.value = ''
+  try {
+    await changePassword(form)
+    resetForm()
+    editing.value = false
+    clearUser()
+    ElMessage.success('密码修改成功，请重新登录')
+    await router.replace('/login')
+  } catch (failure) {
+    error.value = failure.businessResponse
+      ? failure.message
+      : '暂时无法确认修改结果，请重新登录核实。'
+  } finally {
+    saving.value = false
+  }
+}
 
 const requestLogout = inject('requestLogout')
 
@@ -99,19 +134,18 @@ const fields = computed(() => {
         <div>
           <strong>登录密码</strong>
           <p class="muted">
-            密码修改功能尚未开放。
+            修改后，所有设备都需要重新登录。
           </p>
         </div>
 
-        <el-button disabled>修改密码</el-button>
+        <el-button type="primary" plain @click="editing = true">修改密码</el-button>
       </div>
 
       <div class="security-row">
         <div>
           <strong>当前登录会话</strong>
           <p class="muted">
-            退出后销毁当前服务端 Session，
-            再次访问系统需要重新登录。
+            退出后撤销当前 JWT 并清除登录 Cookie，其他设备仍可使用。
           </p>
         </div>
 
@@ -124,10 +158,40 @@ const fields = computed(() => {
         </el-button>
       </div>
     </section>
+
+    <el-dialog v-model="editing" title="修改登录密码" width="min(440px, 92vw)"
+      :close-on-click-modal="false" :close-on-press-escape="!saving" :show-close="!saving"
+      destroy-on-close @closed="resetForm">
+      <el-form label-position="top" :disabled="saving" @submit.prevent="submitPassword" @input="error = ''">
+        <el-form-item label="当前密码">
+          <el-input v-model="form.currentPassword" type="password" show-password autocomplete="current-password" />
+        </el-form-item>
+        <el-form-item label="新密码">
+          <el-input v-model="form.newPassword" type="password" show-password autocomplete="new-password" />
+        </el-form-item>
+        <p class="muted rules">8 至 64 个字符，含英文字母和数字，UTF-8 编码不超过 72 字节。</p>
+        <el-form-item label="确认新密码">
+          <el-input v-model="form.confirmation" type="password" show-password autocomplete="new-password" />
+        </el-form-item>
+        <p v-if="error || ((form.newPassword || form.confirmation) && validation)" role="alert" class="warning">
+          {{ error || validation }}
+        </p>
+        <div class="actions">
+          <el-button @click="editing = false">取消</el-button>
+          <el-button type="primary" native-type="submit" :loading="saving" :disabled="!!validation">
+            确认修改
+          </el-button>
+        </div>
+      </el-form>
+    </el-dialog>
   </div>
 </template>
 
 <style scoped>
+.rules { margin: -8px 0 18px; font-size: 12px; line-height: 1.6; }
+.warning { color: #b62e3a; font-size: 13px; }
+.actions { display: flex; justify-content: flex-end; margin-top: 22px; }
+
 .profile {
   display: flex;
   flex-direction: column;

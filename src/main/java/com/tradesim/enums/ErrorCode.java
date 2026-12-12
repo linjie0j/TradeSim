@@ -49,6 +49,8 @@ public enum ErrorCode {
     MARKET_DATE_RANGE_TOO_WIDE(3007, 400, "行情查询范围不能超过 366 个自然日"),
     INVALID_SECURITY_FILTER(3008, 400, "证券筛选参数无效"),
 
+    SECURITY_NOT_ELIGIBLE(3009, 409, "该证券当前不可加入自选"),
+
     // 用户与权限相关错误
     USERNAME_ALREADY_EXISTS(1003, 409, "用户名已存在"),
     INVALID_CREDENTIALS(1004, 401, "用户名或密码错误"),
@@ -56,6 +58,8 @@ public enum ErrorCode {
     TOKEN_MISSING(1006, 401, "未提供登录凭证"),
     TOKEN_INVALID(1007, 401, "登录凭证无效或过期"),
     ACCESS_DENIED(1008, 403, "权限不足"),
+
+    CURRENT_PASSWORD_INCORRECT(1013, 400, "当前密码不正确"),
 
     // 公共请求相关错误
     RESOURCE_NOT_FOUND(1009, 404, "资源不存在"),

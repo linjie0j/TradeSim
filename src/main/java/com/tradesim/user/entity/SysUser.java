@@ -21,6 +21,8 @@ public class SysUser {
 
     private String passwordHash;
 
+    private int tokenVersion;
+
     private String role;
 
     private String status;

@@ -15,6 +15,10 @@ public class RequestAuthHelper {
         return requireIdentity(request).userId();
     }
 
+    public int requireTokenVersion(HttpServletRequest request) {
+        return requireIdentity(request).tokenVersion();
+    }
+
     public UserInfoVO requireCurrentUser(HttpServletRequest request) {
         return requireIdentity(request).userInfo();
     }

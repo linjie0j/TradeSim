@@ -29,8 +29,8 @@ public class AuthController {
             produces = MediaType.APPLICATION_JSON_VALUE)
     public ResponseEntity<Result<Void>> login(
             @Valid @RequestBody(required = false) LoginRequest request, HttpServletRequest httpRequest) {
-        long userId = userService.login(request);
-        return successWithCookie(authentication.login(userId, httpRequest));
+        var identity = userService.login(request);
+        return successWithCookie(authentication.login(identity, httpRequest));
     }
 
     @PostMapping(value = "/logout", produces = MediaType.APPLICATION_JSON_VALUE)

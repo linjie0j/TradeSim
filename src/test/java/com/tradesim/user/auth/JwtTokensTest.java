@@ -39,22 +39,23 @@ class JwtTokensTest {
 
     @Test
     void issuesOnlyRequiredClaimsWithFullLongPrecisionAndFixedExpiry() {
-        var issued = tokens.issue(Long.MAX_VALUE);
+        var issued = tokens.issue(Long.MAX_VALUE, 7);
         var verified = tokens.verify(issued.value());
         var decoded = JWT.decode(issued.value());
 
-        assertEquals(Set.of("sub", "jti", "iat", "exp", "iss", "aud"), decoded.getClaims().keySet());
+        assertEquals(Set.of("sub", "jti", "iat", "exp", "iss", "aud", "ver"), decoded.getClaims().keySet());
         assertEquals(Long.toString(Long.MAX_VALUE), decoded.getSubject());
         assertEquals(Long.MAX_VALUE, verified.userId());
+        assertEquals(7, verified.version());
         assertEquals(NOW.plusSeconds(1800).getEpochSecond(), verified.expiresAt());
-        assertNotEquals(verified.jti(), tokens.verify(tokens.issue(Long.MAX_VALUE).value()).jti());
+        assertNotEquals(verified.jti(), tokens.verify(tokens.issue(Long.MAX_VALUE, 7).value()).jti());
         assertFalse(issued.toString().contains(issued.value()));
     }
 
     @Test
     void rejectsTamperingWrongSignatureAndAlgorithms() {
-        var good = tokens.issue(1).value().split("\\.");
-        var other = tokens.issue(2).value().split("\\.");
+        var good = tokens.issue(1, 0).value().split("\\.");
+        var other = tokens.issue(2, 0).value().split("\\.");
         reject(good[0] + "." + other[1] + "." + good[2]);
         reject(builder().sign(Algorithm.HMAC256(new byte[32])));
         reject(builder().sign(Algorithm.HMAC384(KEY)));
@@ -69,7 +70,7 @@ class JwtTokensTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"sub", "jti", "iat", "exp", "iss", "aud"})
+    @ValueSource(strings = {"sub", "jti", "iat", "exp", "iss", "aud", "ver"})
     void rejectsMissingClaim(String claim) {
         reject(builder().withClaim(claim, (String) null).sign(hs256));
     }
@@ -104,8 +105,16 @@ class JwtTokensTest {
         assertTrue(failure.getMessage().contains("TRADESIM_JWT_SECRET"));
     }
 
+    @Test
+    void rejectsInvalidVersionTypesAndRanges() {
+        reject(builder().withClaim("ver", "0").sign(hs256));
+        reject(builder().withClaim("ver", -1).sign(hs256));
+        reject(builder().withClaim("ver", 0.1).sign(hs256));
+        reject(builder().withClaim("ver", 4294967296L).sign(hs256));
+    }
+
     private JWTCreator.Builder builder() {
-        return JWT.create().withSubject("42").withJWTId(UUID.randomUUID().toString())
+        return JWT.create().withClaim("ver", 0).withSubject("42").withJWTId(UUID.randomUUID().toString())
                 .withIssuedAt(NOW).withExpiresAt(NOW.plusSeconds(60)).withIssuer(ISSUER).withAudience(AUDIENCE);
     }
 

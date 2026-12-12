@@ -24,7 +24,7 @@ class JwtAuthenticationFilterTest {
         });
         var first = new MockHttpServletRequest("GET", "/api/v1/users/me");
         when(authentication.authenticate(first))
-                .thenReturn(new JwtAuthentication.AuthenticatedUser(8L, mock(UserInfoVO.class)));
+                .thenReturn(new JwtAuthentication.AuthenticatedUser(8L, 0, mock(UserInfoVO.class)));
 
         assertThrows(ServletException.class, () -> filter.doFilter(first, new MockHttpServletResponse(),
                 (request, response) -> {
