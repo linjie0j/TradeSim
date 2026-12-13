@@ -139,4 +139,8 @@ public interface AccountMapper {
     TradeAccount findByUserIdForUpdate(
             @Param("userId") Long userId
     );
+
+    @Select("SELECT * FROM trade_account WHERE id=#{id} FOR UPDATE")
+    @Options(useCache=false, flushCache=Options.FlushCachePolicy.TRUE)
+    TradeAccount lockById(long id);
 }

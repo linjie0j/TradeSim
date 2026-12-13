@@ -13,7 +13,7 @@ import java.util.List;
 /**
  * 模拟资金流水持久层。
  *
- * 支持INIT、DEPOSIT、WITHDRAW流水写入、
+ * 支持普通资金及委托流水写入、
  * 持久化幂等查询及本人流水列表查询。
  */
 @Mapper
@@ -32,6 +32,7 @@ public interface FundFlowMapper {
             amount,
             balance_before,
             balance_after,
+            order_id, frozen_before, frozen_after,
             request_id
         )
         VALUES
@@ -41,6 +42,7 @@ public interface FundFlowMapper {
             #{amount},
             #{balanceBefore},
             #{balanceAfter},
+            #{orderId,jdbcType=BIGINT}, #{frozenBefore}, #{frozenAfter},
             #{requestId}
         )
         """)
@@ -64,6 +66,7 @@ public interface FundFlowMapper {
             amount,
             balance_before,
             balance_after,
+            order_id, frozen_before, frozen_after,
             request_id,
             create_time
         FROM fund_flow
@@ -95,6 +98,7 @@ public interface FundFlowMapper {
             amount,
             balance_before,
             balance_after,
+            order_id, frozen_before, frozen_after,
             request_id,
             create_time
         FROM fund_flow
@@ -121,6 +125,7 @@ public interface FundFlowMapper {
             amount,
             balance_before,
             balance_after,
+            order_id, frozen_before, frozen_after,
             request_id,
             create_time
         FROM fund_flow

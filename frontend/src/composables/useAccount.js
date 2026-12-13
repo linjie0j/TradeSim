@@ -31,6 +31,7 @@ export async function queryMyAccount(assertCurrent) {
 }
 
 function describeError(error) {
+  if (error.status === 409 && error.code === 4010) return '存在待处理委托，无法销户。请先撤单或等待解冻。'
   if (error.status === 409 && error.code === 2007) return '账户存在资金，无法销户。请前往资金管理处理。'
   if (error.status === 403 && error.code === 1008) return '权限或请求安全校验失败。'
   if (error.status === 400) return '参数错误。账户名称按服务端规则去除首尾空白后须为 1–30 个 UTF-16 代码单元，且不能包含 NUL 或非法 Unicode。'

@@ -70,6 +70,11 @@ const actions = {
 
     <section class="surface account-panel">
       <h2>模拟证券账户与资金</h2>
+      <p>
+        <RouterLink to="/trade">模拟买入</RouterLink>
+        <RouterLink class="account-link" to="/orders">查询委托</RouterLink>
+        <span v-if="balances" class="muted"> · 冻结 {{ formatMoney(balances.frozenBalance) }} 元</span>
+      </p>
       <p v-if="state === 'loading'" class="muted" role="status">正在查询账户与资金…</p>
       <template v-else-if="state === 'error'">
         <p class="muted" role="alert">查询账户或资金失败。{{ queryError }}</p>

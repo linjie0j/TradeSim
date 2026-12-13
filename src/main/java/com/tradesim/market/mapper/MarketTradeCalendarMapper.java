@@ -3,6 +3,7 @@ package com.tradesim.market.mapper;
 import com.tradesim.market.entity.MarketTradeCalendar;
 import org.apache.ibatis.annotations.Insert;
 import org.apache.ibatis.annotations.Mapper;
+import org.apache.ibatis.annotations.Options;
 import org.apache.ibatis.annotations.Param;
 import org.apache.ibatis.annotations.Select;
 
@@ -54,4 +55,8 @@ public interface MarketTradeCalendarMapper {
             last_sync_time = CURRENT_TIMESTAMP
         """)
     int upsert(MarketTradeCalendar day);
+
+    @Select("SELECT * FROM market_trade_calendar WHERE market_code='CN_A' AND calendar_date=#{date} FOR SHARE")
+    @Options(useCache=false, flushCache=Options.FlushCachePolicy.TRUE)
+    MarketTradeCalendar shareDay(LocalDate date);
 }

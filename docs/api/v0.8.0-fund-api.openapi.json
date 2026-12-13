@@ -1,0 +1,1757 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "TradeSim 模拟资金 API",
+    "version": "0.8.0",
+    "description": "F001–F005 只操作 JWT 本人的账户，写入需可信 Origin。资金流水含冻结快照和关联委托。"
+  },
+  "servers": [
+    {
+      "url": "http://127.0.0.1:8080",
+      "description": "本机联调，按实际端口配置"
+    }
+  ],
+  "security": [
+    {
+      "jwtCookie": []
+    }
+  ],
+  "paths": {
+    "/api/v1/funds/me/initialize": {
+      "post": {
+        "operationId": "initializeFunds",
+        "summary": "F001 初始化模拟资金",
+        "description": "发送空请求体，无路径或查询参数。仅本人 ACTIVE 账户可初始化。首次固定发放 1000000.00 元，冻结 0.00 元，同事务创建 INIT 流水。ACTIVE 账户已有资金账户时幂等成功，余额、时间戳和流水保持原值，即使余额清零也不再发放。服务端不绑定额外请求体，无需 Idempotency-Key。",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/TrustedOrigin"
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/InitSuccess"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/WriteForbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/AccountNotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/AccountClosed"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        }
+      }
+    },
+    "/api/v1/funds/me": {
+      "get": {
+        "operationId": "getMyFunds",
+        "summary": "F002 查询本人资金余额",
+        "description": "无请求体、路径和查询参数，无需 Origin。只读返回本人已初始化的资金账户，包括 CLOSED 证券账户的历史余额。未开户返回 404/2002，资金账户不存在返回 409/2004。",
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/BalanceSuccess"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/UserDisabled"
+          },
+          "404": {
+            "$ref": "#/components/responses/AccountNotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/FundNotInitialized"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        }
+      }
+    },
+    "/api/v1/funds/me/deposits": {
+      "post": {
+        "operationId": "deposit",
+        "summary": "F003 模拟资金转入",
+        "description": "转入增加可用资金，资金总额上限为 1000000000.00 元。同账户同类型使用 Idempotency-Key 确定幂等作用域，超限返回 409/2008。 历史成功流水优先于新业务状态。相同作用域和等值金额返回原流水，CLOSED 账户仍可重放。失败后可使用原键重试。请求体仅允许字符串 amount。重复 JSON 字段即使值相同也返回 400/1002，名称按解码后的字符比较。",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/TrustedOrigin"
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "description": "请求体仅允许字符串 amount。重复 JSON 字段即使值相同也返回 400/1002，名称按解码后的字符比较。",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TransferRequest"
+              },
+              "example": {
+                "amount": "1000.00"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/DepositSuccess"
+          },
+          "400": {
+            "$ref": "#/components/responses/TransferBadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/WriteForbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/AccountNotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/DepositConflict"
+          },
+          "415": {
+            "$ref": "#/components/responses/TransferUnsupportedMediaType"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        }
+      }
+    },
+    "/api/v1/funds/me/withdrawals": {
+      "post": {
+        "operationId": "withdraw",
+        "summary": "F004 模拟资金转出",
+        "description": "转出减少可用资金，余额不足返回 409/2005。允许全部转出，成功流水金额为负。 历史成功流水优先于新业务状态。相同作用域和等值金额返回原流水，CLOSED 账户仍可重放。失败后可使用原键重试。请求体仅允许字符串 amount。重复 JSON 字段即使值相同也返回 400/1002，名称按解码后的字符比较。",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/TrustedOrigin"
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "description": "请求体仅允许字符串 amount。重复 JSON 字段即使值相同也返回 400/1002，名称按解码后的字符比较。",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TransferRequest"
+              },
+              "example": {
+                "amount": "1000.00"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/WithdrawalSuccess"
+          },
+          "400": {
+            "$ref": "#/components/responses/TransferBadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/WriteForbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/AccountNotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/WithdrawalConflict"
+          },
+          "415": {
+            "$ref": "#/components/responses/TransferUnsupportedMediaType"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        }
+      }
+    },
+    "/api/v1/funds/me/flows": {
+      "get": {
+        "operationId": "getMyFundFlows",
+        "summary": "F005 分页查询本人资金流水",
+        "description": "按本人流水 ID 倒序查询，CLOSED 账户可查询历史流水。越界页返回原页码、实际总数及空数组。同次请求的 COUNT 和列表共享只读事务快照，多个请求各自读取快照。",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/FlowPage"
+          },
+          {
+            "$ref": "#/components/parameters/FlowPageSize"
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/FlowPageSuccess"
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidFlowPage"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/UserDisabled"
+          },
+          "404": {
+            "$ref": "#/components/responses/AccountNotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/FundNotInitialized"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "jwtCookie": {
+        "type": "apiKey",
+        "in": "cookie",
+        "name": "TRADESIM_ACCESS_TOKEN",
+        "description": "登录下发的 HttpOnly JWT，校验签名、撤销状态和 token_version。"
+      }
+    },
+    "parameters": {
+      "TrustedOrigin": {
+        "name": "Origin",
+        "in": "header",
+        "required": true,
+        "description": "单个可信 Origin。浏览器自动发送，Apifox 等直接调用客户端需显式发送。默认值示例见下方，可通过 TRADESIM_CSRF_TRUSTED_ORIGINS 配置。",
+        "schema": {
+          "type": "string",
+          "example": "http://localhost:5173"
+        }
+      },
+      "IdempotencyKey": {
+        "name": "Idempotency-Key",
+        "in": "header",
+        "required": true,
+        "description": "只允许一个小写 UUID 文本值。空值、重复头或逗号合并值返回 400/1001。不限制 UUID 版本位。",
+        "schema": {
+          "type": "string",
+          "minLength": 36,
+          "maxLength": 36,
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "example": "550e8400-e29b-41d4-a716-446655440000"
+        }
+      },
+      "FlowPage": {
+        "name": "page",
+        "in": "query",
+        "required": false,
+        "description": "请求页码，从 1 开始。越界时返回空记录及原页码。 仅缺失时使用默认值。仅允许单个十进制整数，空值、空白、正负号或重复值返回 400/1001。",
+        "schema": {
+          "type": "integer",
+          "format": "int32",
+          "minimum": 1,
+          "maximum": 2147483647,
+          "default": 1
+        }
+      },
+      "FlowPageSize": {
+        "name": "pageSize",
+        "in": "query",
+        "required": false,
+        "description": "每页最大记录数。 仅缺失时使用默认值。仅允许单个十进制整数，空值、空白、正负号或重复值返回 400/1001。",
+        "schema": {
+          "type": "integer",
+          "format": "int32",
+          "minimum": 1,
+          "maximum": 100,
+          "default": 20
+        }
+      }
+    },
+    "headers": {
+      "NoStore": {
+        "description": "禁止缓存",
+        "required": true,
+        "schema": {
+          "type": "string",
+          "enum": [
+            "no-store"
+          ]
+        }
+      },
+      "CookieChallenge": {
+        "description": "TradeSim JWT Cookie 认证提示",
+        "required": true,
+        "schema": {
+          "type": "string",
+          "enum": [
+            "Cookie realm=\"TradeSim\""
+          ]
+        }
+      }
+    },
+    "schemas": {
+      "NullData": {
+        "type": "object",
+        "nullable": true,
+        "enum": [
+          null
+        ]
+      },
+      "Amount": {
+        "type": "string",
+        "pattern": "^[0-9]+\\.[0-9]{2}$",
+        "description": "单位为元的非负十进制字符串，恰好两位小数。",
+        "example": "1000000.00"
+      },
+      "FundAccount": {
+        "type": "object",
+        "required": [
+          "accountId",
+          "availableBalance",
+          "frozenBalance",
+          "totalBalance"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "accountId": {
+            "type": "string",
+            "pattern": "^[1-9][0-9]*$",
+            "description": "证券账户 ID 的十进制字符串。",
+            "example": "10001"
+          },
+          "availableBalance": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Amount"
+              }
+            ],
+            "description": "可用资金。",
+            "example": "1000000.00"
+          },
+          "frozenBalance": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Amount"
+              }
+            ],
+            "description": "冻结资金。",
+            "example": "0.00"
+          },
+          "totalBalance": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Amount"
+              }
+            ],
+            "description": "服务端使用 BigDecimal 计算的可用与冻结资金之和。",
+            "example": "1000000.00"
+          }
+        }
+      },
+      "VoidResult": {
+        "type": "object",
+        "required": [
+          "code",
+          "message",
+          "data"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "type": "integer",
+            "enum": [
+              0
+            ]
+          },
+          "message": {
+            "type": "string",
+            "enum": [
+              "success"
+            ]
+          },
+          "data": {
+            "$ref": "#/components/schemas/NullData"
+          }
+        }
+      },
+      "FundResult": {
+        "type": "object",
+        "required": [
+          "code",
+          "message",
+          "data"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "type": "integer",
+            "enum": [
+              0
+            ]
+          },
+          "message": {
+            "type": "string",
+            "enum": [
+              "success"
+            ]
+          },
+          "data": {
+            "$ref": "#/components/schemas/FundAccount"
+          }
+        }
+      },
+      "Error1006": {
+        "type": "object",
+        "required": [
+          "code",
+          "message",
+          "data"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "type": "integer",
+            "enum": [
+              1006
+            ]
+          },
+          "message": {
+            "type": "string",
+            "enum": [
+              "未提供登录凭证"
+            ]
+          },
+          "data": {
+            "$ref": "#/components/schemas/NullData"
+          }
+        }
+      },
+      "Error1007": {
+        "type": "object",
+        "required": [
+          "code",
+          "message",
+          "data"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "type": "integer",
+            "enum": [
+              1007
+            ]
+          },
+          "message": {
+            "type": "string",
+            "enum": [
+              "登录凭证无效或过期"
+            ]
+          },
+          "data": {
+            "$ref": "#/components/schemas/NullData"
+          }
+        }
+      },
+      "Error1005": {
+        "type": "object",
+        "required": [
+          "code",
+          "message",
+          "data"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "type": "integer",
+            "enum": [
+              1005
+            ]
+          },
+          "message": {
+            "type": "string",
+            "enum": [
+              "用户已停用"
+            ]
+          },
+          "data": {
+            "$ref": "#/components/schemas/NullData"
+          }
+        }
+      },
+      "Error1008": {
+        "type": "object",
+        "required": [
+          "code",
+          "message",
+          "data"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "type": "integer",
+            "enum": [
+              1008
+            ]
+          },
+          "message": {
+            "type": "string",
+            "enum": [
+              "权限不足"
+            ]
+          },
+          "data": {
+            "$ref": "#/components/schemas/NullData"
+          }
+        }
+      },
+      "Error2002": {
+        "type": "object",
+        "required": [
+          "code",
+          "message",
+          "data"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "type": "integer",
+            "enum": [
+              2002
+            ]
+          },
+          "message": {
+            "type": "string",
+            "enum": [
+              "模拟证券账户不存在"
+            ]
+          },
+          "data": {
+            "$ref": "#/components/schemas/NullData"
+          }
+        }
+      },
+      "Error2003": {
+        "type": "object",
+        "required": [
+          "code",
+          "message",
+          "data"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "type": "integer",
+            "enum": [
+              2003
+            ]
+          },
+          "message": {
+            "type": "string",
+            "enum": [
+              "模拟证券账户已销户"
+            ]
+          },
+          "data": {
+            "$ref": "#/components/schemas/NullData"
+          }
+        }
+      },
+      "Error2004": {
+        "type": "object",
+        "required": [
+          "code",
+          "message",
+          "data"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "type": "integer",
+            "enum": [
+              2004
+            ]
+          },
+          "message": {
+            "type": "string",
+            "enum": [
+              "资金账户尚未初始化"
+            ]
+          },
+          "data": {
+            "$ref": "#/components/schemas/NullData"
+          }
+        }
+      },
+      "Error1099": {
+        "type": "object",
+        "required": [
+          "code",
+          "message",
+          "data"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "type": "integer",
+            "enum": [
+              1099
+            ]
+          },
+          "message": {
+            "type": "string",
+            "enum": [
+              "系统内部错误"
+            ]
+          },
+          "data": {
+            "$ref": "#/components/schemas/NullData"
+          }
+        }
+      },
+      "Error1098": {
+        "type": "object",
+        "required": [
+          "code",
+          "message",
+          "data"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "type": "integer",
+            "enum": [
+              1098
+            ]
+          },
+          "message": {
+            "type": "string",
+            "enum": [
+              "服务暂不可用"
+            ]
+          },
+          "data": {
+            "$ref": "#/components/schemas/NullData"
+          }
+        }
+      },
+      "TransferRequest": {
+        "type": "object",
+        "required": [
+          "amount"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "amount": {
+            "type": "string",
+            "pattern": "^(?:0\\.(?:0[1-9]|[1-9][0-9]?)|[1-9][0-9]{0,8}(?:\\.[0-9]{1,2})?|1000000000(?:\\.0{1,2})?)$",
+            "description": "十进制金额字符串，单位元，区间 0.01 至 1000000000.00。允许省略小数部分或填写 1 至 2 位。",
+            "example": "1000.00"
+          }
+        },
+        "description": "请求体仅允许字符串 amount。重复 JSON 字段即使值相同也返回 400/1002，名称按解码后的字符比较。"
+      },
+      "FundFlow": {
+        "type": "object",
+        "required": [
+          "flowId",
+          "accountId",
+          "flowType",
+          "amount",
+          "balanceBefore",
+          "balanceAfter",
+          "requestId",
+          "createTime",
+          "orderId",
+          "frozenBefore",
+          "frozenAfter"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "flowId": {
+            "type": "string",
+            "pattern": "^[1-9][0-9]*$",
+            "description": "流水 ID"
+          },
+          "accountId": {
+            "type": "string",
+            "pattern": "^[1-9][0-9]*$",
+            "description": "证券账户 ID"
+          },
+          "flowType": {
+            "type": "string",
+            "enum": [
+              "INIT",
+              "DEPOSIT",
+              "WITHDRAW",
+              "ORDER_FREEZE",
+              "ORDER_UNFREEZE"
+            ]
+          },
+          "amount": {
+            "type": "string",
+            "pattern": "^-?[0-9]+\\.[0-9]{2}$",
+            "description": "可用余额变动。转出、冻结为负，初始化、转入、解冻为正。"
+          },
+          "balanceBefore": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Amount"
+              }
+            ],
+            "description": "变动前可用余额"
+          },
+          "balanceAfter": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Amount"
+              }
+            ],
+            "description": "变动后可用余额"
+          },
+          "requestId": {
+            "type": "string",
+            "pattern": "^(?:INIT|O[FU]:[1-9][0-9]*|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$",
+            "description": "INIT、普通转账小写 UUID 或 OF:/OU: 拼接委托 ID。"
+          },
+          "createTime": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "\\+08:00$",
+            "description": "数据库记录的 ISO 8601 创建时间，带 +08:00 偏移。"
+          },
+          "orderId": {
+            "type": "string",
+            "nullable": true,
+            "pattern": "^[1-9][0-9]*$",
+            "description": "仅委托冻结和解冻关联本人委托，普通流水为 null。"
+          },
+          "frozenBefore": {
+            "$ref": "#/components/schemas/Amount"
+          },
+          "frozenAfter": {
+            "$ref": "#/components/schemas/Amount"
+          }
+        }
+      },
+      "DepositFlow": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/FundFlow"
+          },
+          {
+            "type": "object",
+            "properties": {
+              "flowType": {
+                "type": "string",
+                "enum": [
+                  "DEPOSIT"
+                ]
+              },
+              "amount": {
+                "type": "string",
+                "pattern": "^[0-9]+\\.[0-9]{2}$"
+              }
+            }
+          }
+        ]
+      },
+      "WithdrawalFlow": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/FundFlow"
+          },
+          {
+            "type": "object",
+            "properties": {
+              "flowType": {
+                "type": "string",
+                "enum": [
+                  "WITHDRAW"
+                ]
+              },
+              "amount": {
+                "type": "string",
+                "pattern": "^-[0-9]+\\.[0-9]{2}$"
+              }
+            }
+          }
+        ]
+      },
+      "FundFlowPage": {
+        "type": "object",
+        "required": [
+          "total",
+          "page",
+          "pageSize",
+          "records"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "total": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0,
+            "description": "匹配本人账户的全部流水数"
+          },
+          "page": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 1,
+            "maximum": 2147483647
+          },
+          "pageSize": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 1,
+            "maximum": 100
+          },
+          "records": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FundFlow"
+            },
+            "description": "按流水 ID 倒序。越界页为空数组。"
+          }
+        }
+      },
+      "DepositResult": {
+        "type": "object",
+        "required": [
+          "code",
+          "message",
+          "data"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "type": "integer",
+            "enum": [
+              0
+            ]
+          },
+          "message": {
+            "type": "string",
+            "enum": [
+              "success"
+            ]
+          },
+          "data": {
+            "$ref": "#/components/schemas/DepositFlow"
+          }
+        }
+      },
+      "WithdrawalResult": {
+        "type": "object",
+        "required": [
+          "code",
+          "message",
+          "data"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "type": "integer",
+            "enum": [
+              0
+            ]
+          },
+          "message": {
+            "type": "string",
+            "enum": [
+              "success"
+            ]
+          },
+          "data": {
+            "$ref": "#/components/schemas/WithdrawalFlow"
+          }
+        }
+      },
+      "FundFlowPageResult": {
+        "type": "object",
+        "required": [
+          "code",
+          "message",
+          "data"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "type": "integer",
+            "enum": [
+              0
+            ]
+          },
+          "message": {
+            "type": "string",
+            "enum": [
+              "success"
+            ]
+          },
+          "data": {
+            "$ref": "#/components/schemas/FundFlowPage"
+          }
+        }
+      },
+      "Error1001": {
+        "type": "object",
+        "required": [
+          "code",
+          "message",
+          "data"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "type": "integer",
+            "enum": [
+              1001
+            ]
+          },
+          "message": {
+            "type": "string",
+            "enum": [
+              "参数校验失败"
+            ]
+          },
+          "data": {
+            "$ref": "#/components/schemas/NullData"
+          }
+        }
+      },
+      "Error1002": {
+        "type": "object",
+        "required": [
+          "code",
+          "message",
+          "data"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "type": "integer",
+            "enum": [
+              1002
+            ]
+          },
+          "message": {
+            "type": "string",
+            "enum": [
+              "JSON 格式错误"
+            ]
+          },
+          "data": {
+            "$ref": "#/components/schemas/NullData"
+          }
+        }
+      },
+      "Error1011": {
+        "type": "object",
+        "required": [
+          "code",
+          "message",
+          "data"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "type": "integer",
+            "enum": [
+              1011
+            ]
+          },
+          "message": {
+            "type": "string",
+            "enum": [
+              "请求媒体类型不支持"
+            ]
+          },
+          "data": {
+            "$ref": "#/components/schemas/NullData"
+          }
+        }
+      },
+      "Error2005": {
+        "type": "object",
+        "required": [
+          "code",
+          "message",
+          "data"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "type": "integer",
+            "enum": [
+              2005
+            ]
+          },
+          "message": {
+            "type": "string",
+            "enum": [
+              "可用资金不足"
+            ]
+          },
+          "data": {
+            "$ref": "#/components/schemas/NullData"
+          }
+        }
+      },
+      "Error2006": {
+        "type": "object",
+        "required": [
+          "code",
+          "message",
+          "data"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "type": "integer",
+            "enum": [
+              2006
+            ]
+          },
+          "message": {
+            "type": "string",
+            "enum": [
+              "幂等请求内容不一致"
+            ]
+          },
+          "data": {
+            "$ref": "#/components/schemas/NullData"
+          }
+        }
+      },
+      "Error2008": {
+        "type": "object",
+        "required": [
+          "code",
+          "message",
+          "data"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "type": "integer",
+            "enum": [
+              2008
+            ]
+          },
+          "message": {
+            "type": "string",
+            "enum": [
+              "资金余额超过上限"
+            ]
+          },
+          "data": {
+            "$ref": "#/components/schemas/NullData"
+          }
+        }
+      }
+    },
+    "responses": {
+      "InitSuccess": {
+        "description": "首次或重复初始化成功",
+        "headers": {
+          "Cache-Control": {
+            "$ref": "#/components/headers/NoStore"
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/VoidResult"
+            },
+            "examples": {
+              "success": {
+                "value": {
+                  "code": 0,
+                  "message": "success",
+                  "data": null
+                }
+              }
+            }
+          }
+        }
+      },
+      "BalanceSuccess": {
+        "description": "本人已初始化资金账户的余额",
+        "headers": {
+          "Cache-Control": {
+            "$ref": "#/components/headers/NoStore"
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/FundResult"
+            },
+            "examples": {
+              "active": {
+                "value": {
+                  "code": 0,
+                  "message": "success",
+                  "data": {
+                    "accountId": "10001",
+                    "availableBalance": "1000000.00",
+                    "frozenBalance": "0.00",
+                    "totalBalance": "1000000.00"
+                  }
+                }
+              },
+              "closed": {
+                "value": {
+                  "code": 0,
+                  "message": "success",
+                  "data": {
+                    "accountId": "10002",
+                    "availableBalance": "0.00",
+                    "frozenBalance": "0.00",
+                    "totalBalance": "0.00"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "Unauthorized": {
+        "description": "缺少非空 TRADESIM_ACCESS_TOKEN，或令牌无效、过期、已注销或关联用户不存在",
+        "headers": {
+          "Cache-Control": {
+            "$ref": "#/components/headers/NoStore"
+          },
+          "WWW-Authenticate": {
+            "$ref": "#/components/headers/CookieChallenge"
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "oneOf": [
+                {
+                  "$ref": "#/components/schemas/Error1006"
+                },
+                {
+                  "$ref": "#/components/schemas/Error1007"
+                }
+              ]
+            },
+            "examples": {
+              "code1006": {
+                "value": {
+                  "code": 1006,
+                  "message": "未提供登录凭证",
+                  "data": null
+                }
+              },
+              "code1007": {
+                "value": {
+                  "code": 1007,
+                  "message": "登录凭证无效或过期",
+                  "data": null
+                }
+              }
+            }
+          }
+        }
+      },
+      "WriteForbidden": {
+        "description": "用户已停用或 Origin 未通过校验",
+        "headers": {
+          "Cache-Control": {
+            "$ref": "#/components/headers/NoStore"
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "oneOf": [
+                {
+                  "$ref": "#/components/schemas/Error1005"
+                },
+                {
+                  "$ref": "#/components/schemas/Error1008"
+                }
+              ]
+            },
+            "examples": {
+              "code1005": {
+                "value": {
+                  "code": 1005,
+                  "message": "用户已停用",
+                  "data": null
+                }
+              },
+              "code1008": {
+                "value": {
+                  "code": 1008,
+                  "message": "权限不足",
+                  "data": null
+                }
+              }
+            }
+          }
+        }
+      },
+      "UserDisabled": {
+        "description": "用户已停用",
+        "headers": {
+          "Cache-Control": {
+            "$ref": "#/components/headers/NoStore"
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error1005"
+            },
+            "examples": {
+              "code1005": {
+                "value": {
+                  "code": 1005,
+                  "message": "用户已停用",
+                  "data": null
+                }
+              }
+            }
+          }
+        }
+      },
+      "AccountNotFound": {
+        "description": "本人模拟证券账户不存在",
+        "headers": {
+          "Cache-Control": {
+            "$ref": "#/components/headers/NoStore"
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error2002"
+            },
+            "examples": {
+              "code2002": {
+                "value": {
+                  "code": 2002,
+                  "message": "模拟证券账户不存在",
+                  "data": null
+                }
+              }
+            }
+          }
+        }
+      },
+      "AccountClosed": {
+        "description": "CLOSED 账户不能初始化",
+        "headers": {
+          "Cache-Control": {
+            "$ref": "#/components/headers/NoStore"
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error2003"
+            },
+            "examples": {
+              "code2003": {
+                "value": {
+                  "code": 2003,
+                  "message": "模拟证券账户已销户",
+                  "data": null
+                }
+              }
+            }
+          }
+        }
+      },
+      "FundNotInitialized": {
+        "description": "本人尚无资金账户，适用于 ACTIVE 和 CLOSED 证券账户",
+        "headers": {
+          "Cache-Control": {
+            "$ref": "#/components/headers/NoStore"
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error2004"
+            },
+            "examples": {
+              "code2004": {
+                "value": {
+                  "code": 2004,
+                  "message": "资金账户尚未初始化",
+                  "data": null
+                }
+              }
+            }
+          }
+        }
+      },
+      "InternalError": {
+        "description": "系统内部错误",
+        "headers": {
+          "Cache-Control": {
+            "$ref": "#/components/headers/NoStore"
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error1099"
+            },
+            "examples": {
+              "code1099": {
+                "value": {
+                  "code": 1099,
+                  "message": "系统内部错误",
+                  "data": null
+                }
+              }
+            }
+          }
+        }
+      },
+      "Unavailable": {
+        "description": "服务暂不可用",
+        "headers": {
+          "Cache-Control": {
+            "$ref": "#/components/headers/NoStore"
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error1098"
+            },
+            "examples": {
+              "code1098": {
+                "value": {
+                  "code": 1098,
+                  "message": "服务暂不可用",
+                  "data": null
+                }
+              }
+            }
+          }
+        }
+      },
+      "TransferBadRequest": {
+        "description": "参数校验失败或请求 JSON 无法按契约绑定",
+        "headers": {
+          "Cache-Control": {
+            "$ref": "#/components/headers/NoStore"
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "oneOf": [
+                {
+                  "$ref": "#/components/schemas/Error1001"
+                },
+                {
+                  "$ref": "#/components/schemas/Error1002"
+                }
+              ]
+            },
+            "examples": {
+              "code1001": {
+                "value": {
+                  "code": 1001,
+                  "message": "参数校验失败",
+                  "data": null
+                }
+              },
+              "code1002": {
+                "value": {
+                  "code": 1002,
+                  "message": "JSON 格式错误",
+                  "data": null
+                }
+              }
+            }
+          }
+        }
+      },
+      "InvalidFlowPage": {
+        "description": "非法分页参数",
+        "headers": {
+          "Cache-Control": {
+            "$ref": "#/components/headers/NoStore"
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error1001"
+            },
+            "examples": {
+              "code1001": {
+                "value": {
+                  "code": 1001,
+                  "message": "参数校验失败",
+                  "data": null
+                }
+              }
+            }
+          }
+        }
+      },
+      "DepositConflict": {
+        "description": "账户状态、初始化、历史请求内容或总资金上限冲突",
+        "headers": {
+          "Cache-Control": {
+            "$ref": "#/components/headers/NoStore"
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "oneOf": [
+                {
+                  "$ref": "#/components/schemas/Error2003"
+                },
+                {
+                  "$ref": "#/components/schemas/Error2004"
+                },
+                {
+                  "$ref": "#/components/schemas/Error2006"
+                },
+                {
+                  "$ref": "#/components/schemas/Error2008"
+                }
+              ]
+            },
+            "examples": {
+              "code2003": {
+                "value": {
+                  "code": 2003,
+                  "message": "模拟证券账户已销户",
+                  "data": null
+                }
+              },
+              "code2004": {
+                "value": {
+                  "code": 2004,
+                  "message": "资金账户尚未初始化",
+                  "data": null
+                }
+              },
+              "code2006": {
+                "value": {
+                  "code": 2006,
+                  "message": "幂等请求内容不一致",
+                  "data": null
+                }
+              },
+              "code2008": {
+                "value": {
+                  "code": 2008,
+                  "message": "资金余额超过上限",
+                  "data": null
+                }
+              }
+            }
+          }
+        }
+      },
+      "WithdrawalConflict": {
+        "description": "账户状态、初始化、可用余额或历史请求内容冲突",
+        "headers": {
+          "Cache-Control": {
+            "$ref": "#/components/headers/NoStore"
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "oneOf": [
+                {
+                  "$ref": "#/components/schemas/Error2003"
+                },
+                {
+                  "$ref": "#/components/schemas/Error2004"
+                },
+                {
+                  "$ref": "#/components/schemas/Error2005"
+                },
+                {
+                  "$ref": "#/components/schemas/Error2006"
+                }
+              ]
+            },
+            "examples": {
+              "code2003": {
+                "value": {
+                  "code": 2003,
+                  "message": "模拟证券账户已销户",
+                  "data": null
+                }
+              },
+              "code2004": {
+                "value": {
+                  "code": 2004,
+                  "message": "资金账户尚未初始化",
+                  "data": null
+                }
+              },
+              "code2005": {
+                "value": {
+                  "code": 2005,
+                  "message": "可用资金不足",
+                  "data": null
+                }
+              },
+              "code2006": {
+                "value": {
+                  "code": 2006,
+                  "message": "幂等请求内容不一致",
+                  "data": null
+                }
+              }
+            }
+          }
+        }
+      },
+      "TransferUnsupportedMediaType": {
+        "description": "资金请求需要 application/json",
+        "headers": {
+          "Cache-Control": {
+            "$ref": "#/components/headers/NoStore"
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error1011"
+            },
+            "examples": {
+              "code1011": {
+                "value": {
+                  "code": 1011,
+                  "message": "请求媒体类型不支持",
+                  "data": null
+                }
+              }
+            }
+          }
+        }
+      },
+      "DepositSuccess": {
+        "description": "转入成功或原样返回历史转入流水",
+        "headers": {
+          "Cache-Control": {
+            "$ref": "#/components/headers/NoStore"
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/DepositResult"
+            },
+            "examples": {
+              "deposit": {
+                "value": {
+                  "code": 0,
+                  "message": "success",
+                  "data": {
+                    "flowId": "10002",
+                    "accountId": "10001",
+                    "flowType": "DEPOSIT",
+                    "amount": "1000.00",
+                    "balanceBefore": "1000000.00",
+                    "balanceAfter": "1001000.00",
+                    "requestId": "550e8400-e29b-41d4-a716-446655440000",
+                    "createTime": "2026-12-07T16:00:00+08:00",
+                    "orderId": null,
+                    "frozenBefore": "0.00",
+                    "frozenAfter": "0.00"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "WithdrawalSuccess": {
+        "description": "转出成功或原样返回历史转出流水",
+        "headers": {
+          "Cache-Control": {
+            "$ref": "#/components/headers/NoStore"
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/WithdrawalResult"
+            },
+            "examples": {
+              "withdrawal": {
+                "value": {
+                  "code": 0,
+                  "message": "success",
+                  "data": {
+                    "flowId": "10003",
+                    "accountId": "10001",
+                    "flowType": "WITHDRAW",
+                    "amount": "-100.00",
+                    "balanceBefore": "1001000.00",
+                    "balanceAfter": "1000900.00",
+                    "requestId": "150e8400-e29b-41d4-a716-446655440001",
+                    "createTime": "2026-12-07T16:02:00+08:00",
+                    "orderId": null,
+                    "frozenBefore": "0.00",
+                    "frozenAfter": "0.00"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "FlowPageSuccess": {
+        "description": "返回指定页的流水列表",
+        "headers": {
+          "Cache-Control": {
+            "$ref": "#/components/headers/NoStore"
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/FundFlowPageResult"
+            },
+            "examples": {
+              "firstPage": {
+                "value": {
+                  "code": 0,
+                  "message": "success",
+                  "data": {
+                    "total": 5,
+                    "page": 1,
+                    "pageSize": 20,
+                    "records": [
+                      {
+                        "flowId": "10005",
+                        "accountId": "10001",
+                        "flowType": "ORDER_UNFREEZE",
+                        "amount": "2555.00",
+                        "balanceBefore": "997445.00",
+                        "balanceAfter": "1000000.00",
+                        "requestId": "OU:8101",
+                        "orderId": "8101",
+                        "frozenBefore": "2555.00",
+                        "frozenAfter": "0.00",
+                        "createTime": "2026-12-09T10:03:00+08:00"
+                      },
+                      {
+                        "flowId": "10004",
+                        "accountId": "10001",
+                        "flowType": "ORDER_FREEZE",
+                        "amount": "-2555.00",
+                        "balanceBefore": "1000000.00",
+                        "balanceAfter": "997445.00",
+                        "requestId": "OF:8101",
+                        "orderId": "8101",
+                        "frozenBefore": "0.00",
+                        "frozenAfter": "2555.00",
+                        "createTime": "2026-12-09T10:02:00+08:00"
+                      },
+                      {
+                        "flowId": "10003",
+                        "accountId": "10001",
+                        "flowType": "WITHDRAW",
+                        "amount": "-100.00",
+                        "balanceBefore": "1000100.00",
+                        "balanceAfter": "1000000.00",
+                        "requestId": "150e8400-e29b-41d4-a716-446655440001",
+                        "orderId": null,
+                        "frozenBefore": "0.00",
+                        "frozenAfter": "0.00",
+                        "createTime": "2026-12-07T16:02:00+08:00"
+                      },
+                      {
+                        "flowId": "10002",
+                        "accountId": "10001",
+                        "flowType": "DEPOSIT",
+                        "amount": "1000.00",
+                        "balanceBefore": "999100.00",
+                        "balanceAfter": "1000100.00",
+                        "requestId": "550e8400-e29b-41d4-a716-446655440000",
+                        "orderId": null,
+                        "frozenBefore": "0.00",
+                        "frozenAfter": "0.00",
+                        "createTime": "2026-12-07T16:00:00+08:00"
+                      },
+                      {
+                        "flowId": "10001",
+                        "accountId": "10001",
+                        "flowType": "INIT",
+                        "amount": "1000000.00",
+                        "balanceBefore": "0.00",
+                        "balanceAfter": "1000000.00",
+                        "requestId": "INIT",
+                        "orderId": null,
+                        "frozenBefore": "0.00",
+                        "frozenAfter": "0.00",
+                        "createTime": "2026-12-07T15:00:00+08:00"
+                      }
+                    ]
+                  }
+                }
+              },
+              "outOfRange": {
+                "value": {
+                  "code": 0,
+                  "message": "success",
+                  "data": {
+                    "total": 5,
+                    "page": 99,
+                    "pageSize": 20,
+                    "records": []
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

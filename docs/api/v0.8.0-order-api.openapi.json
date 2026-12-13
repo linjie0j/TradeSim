@@ -1,0 +1,1660 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "TradeSim 当日限价买入",
+    "version": "0.8.0",
+    "description": "JWT Cookie，POST 须通过 Origin。禁止重复字段、尾随 JSON、类型转换和额外参数。服务器时间 Asia/Shanghai。仅模拟冻结，不成交。"
+  },
+  "security": [
+    {
+      "jwtCookie": []
+    }
+  ],
+  "paths": {
+    "/api/v1/orders/preview": {
+      "post": {
+        "operationId": "O001",
+        "summary": "预估限价买入",
+        "description": "只读，按 max(5.00,金额×0.0003) 向上取分，冻结上限十亿元。非交易时段亦可估算。 对可以计价的证券按 4004、4003、4001、4002、2005 选首个原因，满足条件时原因均为 null。",
+        "parameters": [
+          {
+            "name": "Origin",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "单一受信 Origin，精确匹配配置。",
+            "example": "http://localhost:5173"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OrderInput"
+              },
+              "examples": {
+                "buy": {
+                  "value": {
+                    "securityId": "10001",
+                    "orderPrice": "25.50",
+                    "orderQuantity": 1000
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "预估结果，仅供参考",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PreviewResult"
+                },
+                "examples": {
+                  "ready": {
+                    "value": {
+                      "code": 0,
+                      "message": "success",
+                      "data": {
+                        "orderAmount": "25500.00",
+                        "estimatedFee": "7.65",
+                        "frozenAmount": "25507.65",
+                        "availableBalance": "1000000.00",
+                        "canSubmit": true,
+                        "reasonCode": null,
+                        "reasonMessage": null,
+                        "serverTime": "2026-12-09T10:02:00+08:00"
+                      }
+                    }
+                  },
+                  "lunch": {
+                    "value": {
+                      "code": 0,
+                      "message": "success",
+                      "data": {
+                        "orderAmount": "25500.00",
+                        "estimatedFee": "7.65",
+                        "frozenAmount": "25507.65",
+                        "availableBalance": "1000000.00",
+                        "canSubmit": false,
+                        "reasonCode": 4002,
+                        "reasonMessage": "当前不在委托时段",
+                        "serverTime": "2026-12-09T12:00:00+08:00"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400_E1001_E1002_E3001_E4005_E4006_E4011"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401_E1006_E1007"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403_E1005_E1008"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404_E2002_E3002"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409_E2003_E2004"
+          },
+          "415": {
+            "$ref": "#/components/responses/Error415_E1011"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500_E1099"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503_E1098"
+          }
+        }
+      }
+    },
+    "/api/v1/orders": {
+      "post": {
+        "operationId": "O002",
+        "summary": "提交当日买单",
+        "description": "锁后上海时间 [09:30,11:30)、[13:00,15:00)，当日 15:00 到期。账户内同键比证券、规范价和数量，历史优先于新单条件，返回当前状态。 支持 ACTIVE 和 CLOSED 历史重放，不同键独立。结果未知时保留原请求和键。",
+        "parameters": [
+          {
+            "name": "Origin",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "单一受信 Origin，精确匹配配置。",
+            "example": "http://localhost:5173"
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$",
+              "minLength": 36,
+              "maxLength": 36
+            },
+            "example": "83a6e435-ef28-4e05-9956-7ae75328cc90",
+            "description": "单值小写 UUID，账户内永久唯一。"
+          },
+          {
+            "name": "X-Expected-Account-Id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[1-9][0-9]{0,18}$"
+            },
+            "example": "23",
+            "description": "单值正 long 十进制。仅断言 JWT 本人账户与提交意图一致，不参与资源定位。历史重放也必须携带原值。",
+            "in": "header"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OrderInput"
+              },
+              "examples": {
+                "buy": {
+                  "value": {
+                    "securityId": "10001",
+                    "orderPrice": "25.50",
+                    "orderQuantity": 1000
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "历史重放",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderResult"
+                },
+                "examples": {
+                  "replayed": {
+                    "value": {
+                      "code": 0,
+                      "message": "success",
+                      "data": {
+                        "orderId": "8101",
+                        "accountId": "23",
+                        "securityId": "10001",
+                        "side": "BUY",
+                        "orderType": "LIMIT",
+                        "orderPrice": "25.50",
+                        "orderQuantity": 1000,
+                        "orderAmount": "25500.00",
+                        "estimatedFee": "7.65",
+                        "frozenAmount": "25507.65",
+                        "status": "EXPIRED",
+                        "requestId": "83a6e435-ef28-4e05-9956-7ae75328cc90",
+                        "tradeDate": "2026-12-09",
+                        "expireTime": "2026-12-09T15:00:00+08:00",
+                        "createTime": "2026-12-09T10:02:03+08:00",
+                        "updateTime": "2026-12-09T15:01:00+08:00",
+                        "closeTime": "2026-12-09T15:01:00+08:00",
+                        "serverTime": "2026-12-09T15:01:00+08:00",
+                        "expiryPending": false,
+                        "canCancel": false
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "新受理",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderResult"
+                },
+                "examples": {
+                  "created": {
+                    "value": {
+                      "code": 0,
+                      "message": "success",
+                      "data": {
+                        "orderId": "8101",
+                        "accountId": "23",
+                        "securityId": "10001",
+                        "side": "BUY",
+                        "orderType": "LIMIT",
+                        "orderPrice": "25.50",
+                        "orderQuantity": 1000,
+                        "orderAmount": "25500.00",
+                        "estimatedFee": "7.65",
+                        "frozenAmount": "25507.65",
+                        "status": "PENDING",
+                        "requestId": "83a6e435-ef28-4e05-9956-7ae75328cc90",
+                        "tradeDate": "2026-12-09",
+                        "expireTime": "2026-12-09T15:00:00+08:00",
+                        "createTime": "2026-12-09T10:02:03+08:00",
+                        "updateTime": "2026-12-09T10:02:03+08:00",
+                        "closeTime": null,
+                        "serverTime": "2026-12-09T10:02:03+08:00",
+                        "expiryPending": false,
+                        "canCancel": true
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400_E1001_E1002_E3001_E4005_E4006_E4011"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401_E1006_E1007"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403_E1005_E1008"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404_E2002_E3002"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409_E2003_E2004_E2005_E4001_E4002_E4003_E4004_E4009_E4012"
+          },
+          "415": {
+            "$ref": "#/components/responses/Error415_E1011"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500_E1099"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503_E1098"
+          }
+        }
+      },
+      "get": {
+        "operationId": "O003",
+        "summary": "本人委托",
+        "description": "ACTIVE/CLOSED。按交易日、ID 倒序，日期闭区间，起日不得晚于止日。参数单值，越界原页空数组，COUNT 与列表同一快照。",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "page",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 2147483647,
+              "default": 1
+            }
+          },
+          {
+            "in": "query",
+            "name": "pageSize",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20
+            }
+          },
+          {
+            "in": "query",
+            "name": "status",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "PENDING",
+                "CANCELED",
+                "EXPIRED"
+              ]
+            }
+          },
+          {
+            "in": "query",
+            "name": "startDate",
+            "schema": {
+              "type": "string",
+              "format": "date",
+              "pattern": "^[1-9][0-9]{3}-[0-9]{2}-[0-9]{2}$"
+            }
+          },
+          {
+            "in": "query",
+            "name": "endDate",
+            "schema": {
+              "type": "string",
+              "format": "date",
+              "pattern": "^[1-9][0-9]{3}-[0-9]{2}-[0-9]{2}$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "分页结果",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PageResult"
+                },
+                "examples": {
+                  "page": {
+                    "value": {
+                      "code": 0,
+                      "message": "success",
+                      "data": {
+                        "total": 1,
+                        "page": 1,
+                        "pageSize": 20,
+                        "records": [
+                          {
+                            "orderId": "8101",
+                            "accountId": "23",
+                            "securityId": "10001",
+                            "side": "BUY",
+                            "orderType": "LIMIT",
+                            "orderPrice": "25.50",
+                            "orderQuantity": 1000,
+                            "orderAmount": "25500.00",
+                            "estimatedFee": "7.65",
+                            "frozenAmount": "25507.65",
+                            "status": "PENDING",
+                            "requestId": "83a6e435-ef28-4e05-9956-7ae75328cc90",
+                            "tradeDate": "2026-12-09",
+                            "expireTime": "2026-12-09T15:00:00+08:00",
+                            "createTime": "2026-12-09T10:02:03+08:00",
+                            "updateTime": "2026-12-09T10:02:03+08:00",
+                            "closeTime": null,
+                            "serverTime": "2026-12-09T10:02:03+08:00",
+                            "expiryPending": false,
+                            "canCancel": true
+                          }
+                        ]
+                      }
+                    }
+                  },
+                  "empty": {
+                    "value": {
+                      "code": 0,
+                      "message": "success",
+                      "data": {
+                        "total": 1,
+                        "page": 2,
+                        "pageSize": 20,
+                        "records": []
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400_E1001"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401_E1006_E1007"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403_E1005"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404_E2002"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500_E1099"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503_E1098"
+          }
+        }
+      }
+    },
+    "/api/v1/orders/{orderId}": {
+      "get": {
+        "operationId": "O004",
+        "summary": "本人详情",
+        "description": "销户后可读，越权与不存在相同。",
+        "parameters": [
+          {
+            "name": "orderId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[1-9][0-9]{0,18}$",
+              "description": "正整数十进制字符串，上限 9223372036854775807。"
+            },
+            "example": "8101"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "当前状态",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderResult"
+                },
+                "examples": {
+                  "pending": {
+                    "value": {
+                      "code": 0,
+                      "message": "success",
+                      "data": {
+                        "orderId": "8101",
+                        "accountId": "23",
+                        "securityId": "10001",
+                        "side": "BUY",
+                        "orderType": "LIMIT",
+                        "orderPrice": "25.50",
+                        "orderQuantity": 1000,
+                        "orderAmount": "25500.00",
+                        "estimatedFee": "7.65",
+                        "frozenAmount": "25507.65",
+                        "status": "PENDING",
+                        "requestId": "83a6e435-ef28-4e05-9956-7ae75328cc90",
+                        "tradeDate": "2026-12-09",
+                        "expireTime": "2026-12-09T15:00:00+08:00",
+                        "createTime": "2026-12-09T10:02:03+08:00",
+                        "updateTime": "2026-12-09T10:02:03+08:00",
+                        "closeTime": null,
+                        "serverTime": "2026-12-09T10:02:03+08:00",
+                        "expiryPending": false,
+                        "canCancel": true
+                      }
+                    }
+                  },
+                  "overdue": {
+                    "value": {
+                      "code": 0,
+                      "message": "success",
+                      "data": {
+                        "orderId": "8101",
+                        "accountId": "23",
+                        "securityId": "10001",
+                        "side": "BUY",
+                        "orderType": "LIMIT",
+                        "orderPrice": "25.50",
+                        "orderQuantity": 1000,
+                        "orderAmount": "25500.00",
+                        "estimatedFee": "7.65",
+                        "frozenAmount": "25507.65",
+                        "status": "PENDING",
+                        "requestId": "83a6e435-ef28-4e05-9956-7ae75328cc90",
+                        "tradeDate": "2026-12-09",
+                        "expireTime": "2026-12-09T15:00:00+08:00",
+                        "createTime": "2026-12-09T10:02:03+08:00",
+                        "updateTime": "2026-12-09T10:02:03+08:00",
+                        "closeTime": null,
+                        "serverTime": "2026-12-09T15:00:05+08:00",
+                        "expiryPending": true,
+                        "canCancel": false
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400_E1001"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401_E1006_E1007"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403_E1005"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404_E2002_E4007"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500_E1099"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503_E1098"
+          }
+        }
+      }
+    },
+    "/api/v1/orders/{orderId}/cancel": {
+      "post": {
+        "operationId": "O005",
+        "summary": "撤销或处理到期",
+        "description": "无请求体。未到期可撤含午休，达到到期点即失效。终态重试返回原终态，最多释放一次。",
+        "parameters": [
+          {
+            "name": "Origin",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "单一受信 Origin，精确匹配配置。",
+            "example": "http://localhost:5173"
+          },
+          {
+            "name": "orderId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[1-9][0-9]{0,18}$",
+              "description": "正整数十进制字符串，上限 9223372036854775807。"
+            },
+            "example": "8101"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "终态",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderResult"
+                },
+                "examples": {
+                  "canceled": {
+                    "value": {
+                      "code": 0,
+                      "message": "success",
+                      "data": {
+                        "orderId": "8101",
+                        "accountId": "23",
+                        "securityId": "10001",
+                        "side": "BUY",
+                        "orderType": "LIMIT",
+                        "orderPrice": "25.50",
+                        "orderQuantity": 1000,
+                        "orderAmount": "25500.00",
+                        "estimatedFee": "7.65",
+                        "frozenAmount": "25507.65",
+                        "status": "CANCELED",
+                        "requestId": "83a6e435-ef28-4e05-9956-7ae75328cc90",
+                        "tradeDate": "2026-12-09",
+                        "expireTime": "2026-12-09T15:00:00+08:00",
+                        "createTime": "2026-12-09T10:02:03+08:00",
+                        "updateTime": "2026-12-09T12:10:00+08:00",
+                        "closeTime": "2026-12-09T12:10:00+08:00",
+                        "serverTime": "2026-12-09T12:10:00+08:00",
+                        "expiryPending": false,
+                        "canCancel": false
+                      }
+                    }
+                  },
+                  "expired": {
+                    "value": {
+                      "code": 0,
+                      "message": "success",
+                      "data": {
+                        "orderId": "8101",
+                        "accountId": "23",
+                        "securityId": "10001",
+                        "side": "BUY",
+                        "orderType": "LIMIT",
+                        "orderPrice": "25.50",
+                        "orderQuantity": 1000,
+                        "orderAmount": "25500.00",
+                        "estimatedFee": "7.65",
+                        "frozenAmount": "25507.65",
+                        "status": "EXPIRED",
+                        "requestId": "83a6e435-ef28-4e05-9956-7ae75328cc90",
+                        "tradeDate": "2026-12-09",
+                        "expireTime": "2026-12-09T15:00:00+08:00",
+                        "createTime": "2026-12-09T10:02:03+08:00",
+                        "updateTime": "2026-12-09T15:01:00+08:00",
+                        "closeTime": "2026-12-09T15:01:00+08:00",
+                        "serverTime": "2026-12-09T15:01:00+08:00",
+                        "expiryPending": false,
+                        "canCancel": false
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400_E1001"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401_E1006_E1007"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403_E1005_E1008"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404_E2002_E4007"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409_E4008"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500_E1099"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503_E1098"
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "jwtCookie": {
+        "type": "apiKey",
+        "in": "cookie",
+        "name": "TRADESIM_ACCESS_TOKEN"
+      }
+    },
+    "schemas": {
+      "OrderInput": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "securityId",
+          "orderPrice",
+          "orderQuantity"
+        ],
+        "properties": {
+          "securityId": {
+            "type": "string",
+            "pattern": "^[1-9][0-9]{0,18}$",
+            "description": "正整数十进制字符串，上限 9223372036854775807。"
+          },
+          "orderPrice": {
+            "type": "string",
+            "pattern": "^(?!0([.]0{1,2})?$)(0|[1-9][0-9]{0,6})([.][0-9]{1,2})?$",
+            "description": "0.01–9997000.89 元，禁止指数、空白和非法前导零。"
+          },
+          "orderQuantity": {
+            "type": "integer",
+            "minimum": 100,
+            "maximum": 1000000,
+            "description": "严格 JSON 整数。沪深主板 100 起步且整百，创业板整百至 300000，科创板 200–100000 步长 1。"
+          }
+        }
+      },
+      "Preview": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "orderAmount",
+          "estimatedFee",
+          "frozenAmount",
+          "availableBalance",
+          "canSubmit",
+          "reasonCode",
+          "reasonMessage",
+          "serverTime"
+        ],
+        "properties": {
+          "orderAmount": {
+            "type": "string",
+            "pattern": "^(0|[1-9][0-9]{0,9})[.][0-9]{2}$"
+          },
+          "estimatedFee": {
+            "type": "string",
+            "pattern": "^(0|[1-9][0-9]{0,9})[.][0-9]{2}$"
+          },
+          "frozenAmount": {
+            "type": "string",
+            "pattern": "^(0|[1-9][0-9]{0,9})[.][0-9]{2}$",
+            "description": "金额加预计费，终态保持初值。"
+          },
+          "availableBalance": {
+            "type": "string",
+            "pattern": "^(0|[1-9][0-9]{0,9})[.][0-9]{2}$"
+          },
+          "canSubmit": {
+            "type": "boolean"
+          },
+          "reasonCode": {
+            "type": "integer",
+            "nullable": true,
+            "enum": [
+              null,
+              2005,
+              4001,
+              4002,
+              4003,
+              4004
+            ]
+          },
+          "reasonMessage": {
+            "type": "string",
+            "nullable": true
+          },
+          "serverTime": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}[+]08:00$"
+          }
+        }
+      },
+      "Order": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "orderId",
+          "accountId",
+          "securityId",
+          "side",
+          "orderType",
+          "orderPrice",
+          "orderQuantity",
+          "orderAmount",
+          "estimatedFee",
+          "frozenAmount",
+          "status",
+          "requestId",
+          "tradeDate",
+          "expireTime",
+          "createTime",
+          "updateTime",
+          "closeTime",
+          "serverTime",
+          "expiryPending",
+          "canCancel"
+        ],
+        "properties": {
+          "orderId": {
+            "type": "string",
+            "pattern": "^[1-9][0-9]{0,18}$",
+            "description": "正整数十进制字符串，上限 9223372036854775807。"
+          },
+          "accountId": {
+            "type": "string",
+            "pattern": "^[1-9][0-9]{0,18}$",
+            "description": "正整数十进制字符串，上限 9223372036854775807。"
+          },
+          "securityId": {
+            "type": "string",
+            "pattern": "^[1-9][0-9]{0,18}$",
+            "description": "正整数十进制字符串，上限 9223372036854775807。"
+          },
+          "side": {
+            "type": "string",
+            "enum": [
+              "BUY"
+            ]
+          },
+          "orderType": {
+            "type": "string",
+            "enum": [
+              "LIMIT"
+            ]
+          },
+          "orderPrice": {
+            "type": "string",
+            "pattern": "^(0|[1-9][0-9]{0,9})[.][0-9]{2}$"
+          },
+          "orderQuantity": {
+            "type": "integer",
+            "minimum": 100,
+            "maximum": 1000000,
+            "description": "严格 JSON 整数。沪深主板 100 起步且整百，创业板整百至 300000，科创板 200–100000 步长 1。"
+          },
+          "orderAmount": {
+            "type": "string",
+            "pattern": "^(0|[1-9][0-9]{0,9})[.][0-9]{2}$"
+          },
+          "estimatedFee": {
+            "type": "string",
+            "pattern": "^(0|[1-9][0-9]{0,9})[.][0-9]{2}$"
+          },
+          "frozenAmount": {
+            "type": "string",
+            "pattern": "^(0|[1-9][0-9]{0,9})[.][0-9]{2}$",
+            "description": "金额加预计费，终态保持初值。"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "PENDING",
+              "CANCELED",
+              "EXPIRED"
+            ]
+          },
+          "requestId": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$",
+            "minLength": 36,
+            "maxLength": 36
+          },
+          "tradeDate": {
+            "type": "string",
+            "format": "date",
+            "pattern": "^[1-9][0-9]{3}-[0-9]{2}-[0-9]{2}$"
+          },
+          "expireTime": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}[+]08:00$"
+          },
+          "createTime": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}[+]08:00$"
+          },
+          "updateTime": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}[+]08:00$"
+          },
+          "closeTime": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}[+]08:00$",
+            "nullable": true
+          },
+          "serverTime": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}[+]08:00$"
+          },
+          "expiryPending": {
+            "type": "boolean",
+            "description": "PENDING 且 serverTime >= expireTime，仍冻结。"
+          },
+          "canCancel": {
+            "type": "boolean",
+            "description": "仅未到期 PENDING 为 true。"
+          }
+        }
+      },
+      "Page": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "total",
+          "page",
+          "pageSize",
+          "records"
+        ],
+        "properties": {
+          "total": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "page": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 2147483647
+          },
+          "pageSize": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100
+          },
+          "records": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Order"
+            },
+            "maxItems": 100
+          }
+        }
+      },
+      "PreviewResult": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "code",
+          "message",
+          "data"
+        ],
+        "properties": {
+          "code": {
+            "type": "integer",
+            "enum": [
+              0
+            ]
+          },
+          "message": {
+            "type": "string",
+            "enum": [
+              "success"
+            ]
+          },
+          "data": {
+            "$ref": "#/components/schemas/Preview"
+          }
+        }
+      },
+      "OrderResult": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "code",
+          "message",
+          "data"
+        ],
+        "properties": {
+          "code": {
+            "type": "integer",
+            "enum": [
+              0
+            ]
+          },
+          "message": {
+            "type": "string",
+            "enum": [
+              "success"
+            ]
+          },
+          "data": {
+            "$ref": "#/components/schemas/Order"
+          }
+        }
+      },
+      "PageResult": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "code",
+          "message",
+          "data"
+        ],
+        "properties": {
+          "code": {
+            "type": "integer",
+            "enum": [
+              0
+            ]
+          },
+          "message": {
+            "type": "string",
+            "enum": [
+              "success"
+            ]
+          },
+          "data": {
+            "$ref": "#/components/schemas/Page"
+          }
+        }
+      },
+      "Error": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "code",
+          "message",
+          "data"
+        ],
+        "properties": {
+          "code": {
+            "type": "integer",
+            "enum": [
+              1001,
+              1002,
+              1005,
+              1006,
+              1007,
+              1008,
+              1009,
+              1010,
+              1011,
+              1012,
+              1098,
+              1099,
+              2002,
+              2003,
+              2004,
+              2005,
+              2007,
+              3001,
+              3002,
+              4001,
+              4002,
+              4003,
+              4004,
+              4005,
+              4006,
+              4007,
+              4008,
+              4009,
+              4010,
+              4011,
+              4012
+            ]
+          },
+          "message": {
+            "type": "string"
+          },
+          "data": {
+            "type": "object",
+            "nullable": true,
+            "enum": [
+              null
+            ]
+          }
+        }
+      }
+    },
+    "responses": {
+      "Error400_E1001_E1002_E3001_E4005_E4006_E4011": {
+        "description": "1001 参数校验失败 / 1002 JSON 格式错误 / 3001 证券 ID 无效 / 4005 委托价格无效 / 4006 委托数量无效 / 4011 委托冻结金额超过上限",
+        "headers": {
+          "Cache-Control": {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "no-store"
+              ]
+            }
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            },
+            "examples": {
+              "E1001": {
+                "value": {
+                  "code": 1001,
+                  "message": "参数校验失败",
+                  "data": null
+                }
+              },
+              "E1002": {
+                "value": {
+                  "code": 1002,
+                  "message": "JSON 格式错误",
+                  "data": null
+                }
+              },
+              "E3001": {
+                "value": {
+                  "code": 3001,
+                  "message": "证券 ID 无效",
+                  "data": null
+                }
+              },
+              "E4005": {
+                "value": {
+                  "code": 4005,
+                  "message": "委托价格无效",
+                  "data": null
+                }
+              },
+              "E4006": {
+                "value": {
+                  "code": 4006,
+                  "message": "委托数量无效",
+                  "data": null
+                }
+              },
+              "E4011": {
+                "value": {
+                  "code": 4011,
+                  "message": "委托冻结金额超过上限",
+                  "data": null
+                }
+              }
+            }
+          }
+        }
+      },
+      "Error401_E1006_E1007": {
+        "description": "1006 未提供登录凭证 / 1007 登录凭证无效或过期",
+        "headers": {
+          "Cache-Control": {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "no-store"
+              ]
+            }
+          },
+          "WWW-Authenticate": {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "Cookie realm=\"TradeSim\""
+              ]
+            }
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            },
+            "examples": {
+              "E1006": {
+                "value": {
+                  "code": 1006,
+                  "message": "未提供登录凭证",
+                  "data": null
+                }
+              },
+              "E1007": {
+                "value": {
+                  "code": 1007,
+                  "message": "登录凭证无效或过期",
+                  "data": null
+                }
+              }
+            }
+          }
+        }
+      },
+      "Error403_E1005_E1008": {
+        "description": "1005 用户已停用 / 1008 权限不足",
+        "headers": {
+          "Cache-Control": {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "no-store"
+              ]
+            }
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            },
+            "examples": {
+              "E1005": {
+                "value": {
+                  "code": 1005,
+                  "message": "用户已停用",
+                  "data": null
+                }
+              },
+              "E1008": {
+                "value": {
+                  "code": 1008,
+                  "message": "权限不足",
+                  "data": null
+                }
+              }
+            }
+          }
+        }
+      },
+      "Error404_E2002_E3002": {
+        "description": "2002 模拟证券账户不存在 / 3002 证券不存在",
+        "headers": {
+          "Cache-Control": {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "no-store"
+              ]
+            }
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            },
+            "examples": {
+              "E2002": {
+                "value": {
+                  "code": 2002,
+                  "message": "模拟证券账户不存在",
+                  "data": null
+                }
+              },
+              "E3002": {
+                "value": {
+                  "code": 3002,
+                  "message": "证券不存在",
+                  "data": null
+                }
+              }
+            }
+          }
+        }
+      },
+      "Error409_E2003_E2004": {
+        "description": "2003 模拟证券账户已销户 / 2004 资金账户尚未初始化 / 4004 证券不符合委托条件（无法识别板块）",
+        "headers": {
+          "Cache-Control": {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "no-store"
+              ]
+            }
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            },
+            "examples": {
+              "E2003": {
+                "value": {
+                  "code": 2003,
+                  "message": "模拟证券账户已销户",
+                  "data": null
+                }
+              },
+              "E2004": {
+                "value": {
+                  "code": 2004,
+                  "message": "资金账户尚未初始化",
+                  "data": null
+                }
+              },
+              "E4004": {
+                "value": {
+                  "code": 4004,
+                  "message": "证券不符合委托条件",
+                  "data": null
+                }
+              }
+            }
+          }
+        }
+      },
+      "Error415_E1011": {
+        "description": "1011 请求媒体类型不支持",
+        "headers": {
+          "Cache-Control": {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "no-store"
+              ]
+            }
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            },
+            "examples": {
+              "E1011": {
+                "value": {
+                  "code": 1011,
+                  "message": "请求媒体类型不支持",
+                  "data": null
+                }
+              }
+            }
+          }
+        }
+      },
+      "Error500_E1099": {
+        "description": "1099 系统内部错误",
+        "headers": {
+          "Cache-Control": {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "no-store"
+              ]
+            }
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            },
+            "examples": {
+              "E1099": {
+                "value": {
+                  "code": 1099,
+                  "message": "系统内部错误",
+                  "data": null
+                }
+              }
+            }
+          }
+        }
+      },
+      "Error503_E1098": {
+        "description": "1098 服务暂不可用",
+        "headers": {
+          "Cache-Control": {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "no-store"
+              ]
+            }
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            },
+            "examples": {
+              "E1098": {
+                "value": {
+                  "code": 1098,
+                  "message": "服务暂不可用",
+                  "data": null
+                }
+              }
+            }
+          }
+        }
+      },
+      "Error400_E1001": {
+        "description": "1001 参数校验失败",
+        "headers": {
+          "Cache-Control": {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "no-store"
+              ]
+            }
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            },
+            "examples": {
+              "E1001": {
+                "value": {
+                  "code": 1001,
+                  "message": "参数校验失败",
+                  "data": null
+                }
+              }
+            }
+          }
+        }
+      },
+      "Error403_E1005": {
+        "description": "1005 用户已停用",
+        "headers": {
+          "Cache-Control": {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "no-store"
+              ]
+            }
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            },
+            "examples": {
+              "E1005": {
+                "value": {
+                  "code": 1005,
+                  "message": "用户已停用",
+                  "data": null
+                }
+              }
+            }
+          }
+        }
+      },
+      "Error404_E2002": {
+        "description": "2002 模拟证券账户不存在",
+        "headers": {
+          "Cache-Control": {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "no-store"
+              ]
+            }
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            },
+            "examples": {
+              "E2002": {
+                "value": {
+                  "code": 2002,
+                  "message": "模拟证券账户不存在",
+                  "data": null
+                }
+              }
+            }
+          }
+        }
+      },
+      "Error404_E2002_E4007": {
+        "description": "2002 模拟证券账户不存在 / 4007 委托不存在",
+        "headers": {
+          "Cache-Control": {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "no-store"
+              ]
+            }
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            },
+            "examples": {
+              "E2002": {
+                "value": {
+                  "code": 2002,
+                  "message": "模拟证券账户不存在",
+                  "data": null
+                }
+              },
+              "E4007": {
+                "value": {
+                  "code": 4007,
+                  "message": "委托不存在",
+                  "data": null
+                }
+              }
+            }
+          }
+        }
+      },
+      "Error409_E4008": {
+        "description": "4008 委托状态冲突",
+        "headers": {
+          "Cache-Control": {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "no-store"
+              ]
+            }
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            },
+            "examples": {
+              "E4008": {
+                "value": {
+                  "code": 4008,
+                  "message": "委托状态冲突",
+                  "data": null
+                }
+              }
+            }
+          }
+        }
+      },
+      "Error409_E2003_E2004_E2005_E4001_E4002_E4003_E4004_E4009_E4012": {
+        "description": "2003 模拟证券账户已销户 / 2004 资金账户尚未初始化 / 2005 可用资金不足 / 4001 非交易日 / 4002 当前不在委托时段 / 4003 交易日历缺失 / 4004 证券不符合委托条件 / 4009 委托幂等请求内容不一致 / 4012 当前证券账户与提交时不一致",
+        "headers": {
+          "Cache-Control": {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "no-store"
+              ]
+            }
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            },
+            "examples": {
+              "E2003": {
+                "value": {
+                  "code": 2003,
+                  "message": "模拟证券账户已销户",
+                  "data": null
+                }
+              },
+              "E2004": {
+                "value": {
+                  "code": 2004,
+                  "message": "资金账户尚未初始化",
+                  "data": null
+                }
+              },
+              "E2005": {
+                "value": {
+                  "code": 2005,
+                  "message": "可用资金不足",
+                  "data": null
+                }
+              },
+              "E4001": {
+                "value": {
+                  "code": 4001,
+                  "message": "非交易日",
+                  "data": null
+                }
+              },
+              "E4002": {
+                "value": {
+                  "code": 4002,
+                  "message": "当前不在委托时段",
+                  "data": null
+                }
+              },
+              "E4003": {
+                "value": {
+                  "code": 4003,
+                  "message": "交易日历缺失",
+                  "data": null
+                }
+              },
+              "E4004": {
+                "value": {
+                  "code": 4004,
+                  "message": "证券不符合委托条件",
+                  "data": null
+                }
+              },
+              "E4009": {
+                "value": {
+                  "code": 4009,
+                  "message": "委托幂等请求内容不一致",
+                  "data": null
+                }
+              },
+              "E4012": {
+                "value": {
+                  "code": 4012,
+                  "message": "当前证券账户与提交时不一致",
+                  "data": null
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

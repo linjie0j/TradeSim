@@ -66,6 +66,16 @@ const router = createRouter({
           meta: { title: '自选证券' }
         },
         {
+          path: 'trade', name: 'trade',
+          component: () => import('../views/order/TradeView.vue'),
+          meta: { title: '模拟交易' }
+        },
+        {
+          path: 'orders', name: 'orders',
+          component: () => import('../views/order/OrdersView.vue'),
+          meta: { title: '交易委托' }
+        },
+        {
           path: 'profile',
           name: 'profile',
           component: () => import('../views/user/ProfileView.vue'),

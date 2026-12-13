@@ -16,7 +16,8 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
-import org.mockito.InjectMocks;
+import com.tradesim.fund.service.FundLedgerService;
+import org.junit.jupiter.api.BeforeEach;
 import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -38,7 +39,12 @@ class FundServiceImplTest {
     @Mock private AccountMapper accounts;
     @Mock private FundAccountMapper funds;
     @Mock private FundFlowMapper flows;
-    @InjectMocks private FundServiceImpl service;
+    private FundServiceImpl service;
+
+    @BeforeEach
+    void constructService() {
+        service = new FundServiceImpl(accounts, funds, flows, new FundLedgerService(funds, flows));
+    }
 
     @Test
     void initializesFixedBalanceAndMatchingFlowInLockOrder() {

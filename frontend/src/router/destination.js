@@ -1,4 +1,4 @@
-const destinations = new Set(['home', 'profile', 'account', 'funds', 'market', 'watchlist'])
+const destinations = new Set(['home', 'profile', 'account', 'funds', 'market', 'watchlist', 'trade', 'orders'])
 
 export function safeDestination(value) {
   if (value === 'market-detail') return 'market'

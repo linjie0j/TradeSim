@@ -129,8 +129,8 @@ abstract class FundDatabaseTestSupport {
                     WHERE account_id = ? AND available_balance = ? AND frozen_balance = 0
                     """, accountId, INITIAL));
             assertEquals(1, jdbc.update("""
-                    INSERT INTO fund_flow (account_id, flow_type, amount, balance_before, balance_after, request_id)
-                    VALUES (?, 'WITHDRAW', ?, ?, 0.00, 'TEST-WITHDRAW')
+                    INSERT INTO fund_flow (account_id, flow_type, amount, balance_before, balance_after, request_id,frozen_before,frozen_after)
+                    VALUES (?, 'WITHDRAW', ?, ?, 0.00, 'TEST-WITHDRAW',0,0)
                     """, accountId, INITIAL.negate(), INITIAL));
         });
     }

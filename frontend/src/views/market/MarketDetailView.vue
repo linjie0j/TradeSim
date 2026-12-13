@@ -141,6 +141,9 @@ onBeforeUnmount(() => { revision++ })
           <div class="status-tags">
             <el-tag effect="plain" :type="security.listingStatus === 'LISTED' ? 'success' : 'info'">{{ listingLabels[security.listingStatus] }}</el-tag>
             <el-tag effect="plain" :type="security.currentStStatus === 'ST' ? 'danger' : 'info'">{{ stLabels[security.currentStStatus] }}</el-tag>
+            <RouterLink :to="{ name: 'trade', query: { securityId: security.securityId } }">
+              <el-button type="primary">模拟买入</el-button>
+            </RouterLink>
             <WatchlistButton :key="security.securityId" :security="security" />
           </div>
         </header>

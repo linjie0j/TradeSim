@@ -10,7 +10,7 @@ const {
 } = useFund()
 
 const pageSizes = [10, 20, 50, 100]
-const flowTypes = { INIT: '初始资金', DEPOSIT: '模拟转入', WITHDRAW: '模拟转出' }
+const flowTypes = { INIT: '初始资金', DEPOSIT: '模拟转入', WITHDRAW: '模拟转出', ORDER_FREEZE: '委托冻结', ORDER_UNFREEZE: '委托解冻' }
 const balanceFields = { totalBalance: '总资金', frozenBalance: '冻结资金', availableBalance: '可用资金' }
 const dialog = ref('')
 const amount = ref('')
@@ -166,7 +166,13 @@ function confirm() {
           <el-table-column label="流水类型" min-width="108">
             <template #default="{ row }">{{ flowTypes[row.flowType] }}</template>
           </el-table-column>
-          <el-table-column v-for="(label, field) in { amount: '金额（元）', balanceBefore: '变动前（元）', balanceAfter: '变动后（元）' }"
+          <el-table-column label="关联委托" min-width="108">
+            <template #default="{ row }">
+              <RouterLink v-if="row.orderId" :to="{ name: 'orders', query: { orderId: row.orderId } }">{{ row.orderId }}</RouterLink>
+              <span v-else>—</span>
+            </template>
+          </el-table-column>
+          <el-table-column v-for="(label, field) in { amount: '金额（元）', balanceBefore: '可用前（元）', balanceAfter: '可用后（元）', frozenBefore: '冻结前（元）', frozenAfter: '冻结后（元）' }"
                            :key="field" :label="label" align="right" min-width="150">
             <template #default="{ row }">{{ formatMoney(row[field]) }}</template>
           </el-table-column>

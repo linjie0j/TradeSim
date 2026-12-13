@@ -6,6 +6,8 @@ spring:
       mode: never
 
 tradesim:
+  orders:
+    expiry-enabled: false
   jwt:
     # Public test fixture. Never use this key outside the test profile.
     secret: "1iQswmRnJ6eRS9poYjovWtox1f3Cz762j36MugTddsU="

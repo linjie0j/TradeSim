@@ -33,6 +33,9 @@ public class FundFlowVO {
 
     // 幂等请求标识
     private final String requestId;
+    private final String orderId;
+    private final String frozenBefore;
+    private final String frozenAfter;
 
     // 流水创建时间，ISO 8601格式
     private final String createTime;

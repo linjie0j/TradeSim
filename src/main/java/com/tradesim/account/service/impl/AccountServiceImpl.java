@@ -4,6 +4,8 @@ import com.tradesim.account.dto.OpenAccountRequest;
 import com.tradesim.account.entity.TradeAccount;
 import com.tradesim.account.mapper.AccountMapper;
 import com.tradesim.account.service.AccountService;
+import com.tradesim.order.mapper.TradeOrderMapper;
+import org.springframework.transaction.annotation.Isolation;
 import com.tradesim.account.vo.AccountInfoVO;
 
 import com.tradesim.enums.ErrorCode;
@@ -36,6 +38,7 @@ public class AccountServiceImpl implements AccountService {
     private final AccountMapper accountMapper;
 
     private final FundAccountMapper fundAccountMapper;
+    private final TradeOrderMapper orders;
 
     // 新账户默认状态
     private static final String DEFAULT_STATUS = "ACTIVE";
@@ -259,7 +262,7 @@ public class AccountServiceImpl implements AccountService {
      * 保留证券账户、资金账户及资金流水历史记录。
      */
     @Override
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED, rollbackFor = Exception.class)
     public void closeAccount(Long userId) {
 
         // 1. 校验可信用户ID
@@ -295,6 +298,10 @@ public class AccountServiceImpl implements AccountService {
                 fundAccountMapper.findByAccountIdForUpdate(
                         account.getId()
                 );
+
+        if (orders.lockPending(account.getId()) != null) {
+            throw new BusinessException(ErrorCode.PENDING_ORDERS);
+        }
 
         // 5. 已初始化资金时，检查所有资金余额
         if (fundAccount != null) {

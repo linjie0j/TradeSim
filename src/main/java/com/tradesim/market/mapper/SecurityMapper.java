@@ -3,6 +3,7 @@ package com.tradesim.market.mapper;
 import com.tradesim.market.entity.Security;
 import org.apache.ibatis.annotations.Insert;
 import org.apache.ibatis.annotations.Mapper;
+import org.apache.ibatis.annotations.Options;
 import org.apache.ibatis.annotations.Param;
 import org.apache.ibatis.annotations.Select;
 import org.apache.ibatis.annotations.Update;
@@ -81,4 +82,8 @@ public interface SecurityMapper {
     int updateStStatus(@Param("securityId") long securityId,
                        @Param("newStatus") String newStatus,
                        @Param("tradeDate") LocalDate tradeDate);
+
+    @Select("SELECT * FROM security WHERE id=#{id} FOR SHARE")
+    @Options(useCache=false, flushCache=Options.FlushCachePolicy.TRUE)
+    Security shareById(long id);
 }

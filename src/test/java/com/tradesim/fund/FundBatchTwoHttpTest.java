@@ -400,7 +400,10 @@ class FundBatchTwoHttpTest extends FundBatchTwoTestSupport {
     }
 
     private static void assertFlowJson(Flow flow, JsonNode actual) {
-        assertEquals(8, actual.size());
+        assertEquals(11, actual.size());
+        assertTrue(actual.path("orderId").isNull());
+        assertEquals("0.00", actual.path("frozenBefore").asString());
+        assertEquals("0.00", actual.path("frozenAfter").asString());
         Map.of("flowId", Long.toString(flow.id()), "accountId", Long.toString(flow.accountId()),
                 "flowType", flow.type(), "requestId", flow.requestId(), "amount", flow.amount().toPlainString(),
                 "balanceBefore", flow.before().toPlainString(), "balanceAfter", flow.after().toPlainString(),

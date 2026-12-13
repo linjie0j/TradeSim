@@ -1,6 +1,8 @@
 <script setup>
 import { computed, ref, watch } from 'vue'
 import { closeAccount, openAccount, updateAccountName } from '../../api/account'
+import { useAuth } from '../../composables/useAuth'
+import { readOrder } from '../../utils/pendingOrderOperation'
 import { useAccount } from '../../composables/useAccount'
 import { useFund } from '../../composables/useFund'
 
@@ -10,12 +12,17 @@ const {
   load: loadFunds, closeWithFundCheck
 } = useFund({ includeFlows: false })
 
+const { currentUser } = useAuth()
 const closeHint = computed(() => {
   if (fundState.value === 'loading') return '正在核对销户所需的资金状态…'
   if (fundState.value === 'error') return '无法核对资金状态。' + fundError.value
   if (fundAccount.value?.id !== account.value?.id || !['active', 'uninitialized'].includes(fundState.value)) {
     return '证券账户和资金状态暂不一致，请重新查询。'
   }
+  try {
+    if (readOrder(currentUser.value?.id, account.value?.id)) return '请先前往模拟交易核对待确认委托。'
+  } catch (e) { return e.message }
+  if (balances.value && balances.value.frozenBalance !== '0.00') return '存在待处理委托或冻结资金，无法销户。请先撤销委托或等待到期解冻。'
   if (pending.value.error) return pending.value.error
   if (pending.value.busy || pending.value.operation) return '请先前往资金管理确认待处理的资金请求。'
   if (balances.value && (balances.value.availableBalance !== '0.00' || balances.value.frozenBalance !== '0.00')) {

@@ -47,7 +47,8 @@ class AccountServiceImplTest {
 
     @BeforeEach
     void setUp() {
-        accountService = new AccountServiceImpl(accountMapper, fundAccountMapper);
+        accountService = new AccountServiceImpl(accountMapper, fundAccountMapper,
+                org.mockito.Mockito.mock(com.tradesim.order.mapper.TradeOrderMapper.class));
         request = new OpenAccountRequest();
         request.setAccountName("模拟证券账户");
         when(accountMapper.findByUserId(USER_ID)).thenReturn(null);

@@ -1,5 +1,5 @@
-import { isApiTime, isStringId } from './apiContract'
-import { INITIAL_FUND_AMOUNT, isFundBalance, moneyToCents, normalizeTransferAmount } from './money'
+import { isApiTime, isStringId } from './apiContract.js'
+import { MAX_FUND_CENTS, INITIAL_FUND_AMOUNT, isFundBalance, moneyToCents, normalizeTransferAmount } from './money.js'
 
 export function isRequestId(value) {
   return typeof value === 'string'
@@ -23,17 +23,25 @@ export function isFundFlow(value, accountId) {
       || !isFundBalance(value.balanceBefore) || !isFundBalance(value.balanceAfter)
       || !isApiTime(value.createTime) || value.createTime.length !== 25 || typeof value.amount !== 'string') return false
 
-  const unsigned = value.flowType === 'WITHDRAW' ? value.amount.slice(1) : value.amount
-  if (normalizeTransferAmount(unsigned) !== unsigned
-      || (value.flowType === 'WITHDRAW' && value.amount[0] !== '-')) return false
+  if (!isFundBalance(value.frozenBefore) || !isFundBalance(value.frozenAfter)) return false
+  const freeze = value.flowType === 'ORDER_FREEZE'
+  const reserve = freeze || value.flowType === 'ORDER_UNFREEZE'
+  const negative = freeze || value.flowType === 'WITHDRAW'
+  const unsigned = negative ? value.amount.slice(1) : value.amount
+  if (normalizeTransferAmount(unsigned) !== unsigned || (negative && value.amount[0] !== '-')) return false
+  if (reserve) {
+    if (!isStringId(value.orderId) || value.requestId !== (freeze ? 'OF:' : 'OU:') + value.orderId) return false
+  } else if (value.orderId !== null) return false
+  else if (value.flowType === 'INIT') {
+    if (value.requestId !== 'INIT' || value.balanceBefore !== '0.00' || value.amount !== INITIAL_FUND_AMOUNT
+        || value.frozenBefore !== '0.00') return false
+  } else if (!isTransferType(value.flowType) || !isRequestId(value.requestId)) return false
 
-  if (value.flowType === 'INIT') {
-    if (value.requestId !== 'INIT' || value.balanceBefore !== '0.00' || value.amount !== INITIAL_FUND_AMOUNT) return false
-  } else if (!isTransferType(value.flowType) || !isRequestId(value.requestId)) {
-    return false
-  }
-
-  return moneyToCents(value.balanceBefore) + moneyToCents(value.amount) === moneyToCents(value.balanceAfter)
+  const delta = moneyToCents(value.amount)
+  return moneyToCents(value.balanceBefore) + delta === moneyToCents(value.balanceAfter)
+    && moneyToCents(value.frozenBefore) - (reserve ? delta : 0n) === moneyToCents(value.frozenAfter)
+    && moneyToCents(value.balanceBefore) + moneyToCents(value.frozenBefore) <= MAX_FUND_CENTS
+    && moneyToCents(value.balanceAfter) + moneyToCents(value.frozenAfter) <= MAX_FUND_CENTS
 }
 
 export function matchesTransfer(value, operation) {

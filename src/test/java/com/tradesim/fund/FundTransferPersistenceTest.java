@@ -113,8 +113,8 @@ class FundTransferPersistenceTest extends FundBatchTwoTestSupport {
         assertEquals(1, jdbc.update("UPDATE fund_account SET available_balance = 7.00 WHERE account_id = ?",
                 account.accountId()));
         assertEquals(1, jdbc.update("""
-                INSERT INTO fund_flow(account_id,flow_type,amount,balance_before,balance_after,request_id)
-                VALUES (?,'DEPOSIT',1.00,2.00,3.00,?)
+                INSERT INTO fund_flow(account_id,flow_type,amount,balance_before,balance_after,request_id,frozen_before,frozen_after)
+                VALUES (?,'DEPOSIT',1.00,2.00,3.00,?,0,0)
                 """, account.accountId(), key()));
         LedgerCheck damaged = checkLedger(account);
         assertFalse(damaged.balanced());

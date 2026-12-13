@@ -14,6 +14,7 @@ import com.tradesim.fund.entity.FundFlow;
 import com.tradesim.fund.mapper.FundAccountMapper;
 import com.tradesim.fund.mapper.FundFlowMapper;
 import com.tradesim.fund.service.FundService;
+import com.tradesim.fund.service.FundLedgerService;
 import com.tradesim.fund.vo.FundAccountVO;
 import com.tradesim.fund.vo.FundFlowVO;
 import com.tradesim.fund.vo.FundFlowPageVO;
@@ -41,6 +42,7 @@ public class FundServiceImpl implements FundService {
     private final AccountMapper accountMapper;
     private final FundAccountMapper fundAccountMapper;
     private final FundFlowMapper fundFlowMapper;
+    private final FundLedgerService ledger;
 
     // ==================== 业务常量 ====================
 
@@ -62,7 +64,6 @@ public class FundServiceImpl implements FundService {
     private static final String ACTIVE_STATUS = "ACTIVE";
     private static final String CLOSED_STATUS = "CLOSED";
 
-    private static final String INIT = "INIT";
     private static final String DEPOSIT = "DEPOSIT";
     private static final String WITHDRAW = "WITHDRAW";
 
@@ -132,39 +133,8 @@ public class FundServiceImpl implements FundService {
         fundAccount.setAvailableBalance(INITIAL_BALANCE);
         fundAccount.setFrozenBalance(ZERO_BALANCE);
 
-        int accountRows =
-                fundAccountMapper.insert(fundAccount);
-
-        if (accountRows != 1) {
-            throw new BusinessException(
-                    ErrorCode.INTERNAL_SERVER_ERROR
-            );
-        }
-
-        FundFlow flow = new FundFlow();
-
-        flow.setAccountId(account.getId());
-        flow.setFlowType(INIT);
-        flow.setAmount(INITIAL_BALANCE);
-        flow.setBalanceBefore(ZERO_BALANCE);
-        flow.setBalanceAfter(INITIAL_BALANCE);
-        flow.setRequestId(INIT);
-
-        int flowRows = fundFlowMapper.insert(flow);
-
-        if (flowRows != 1) {
-            throw new BusinessException(
-                    ErrorCode.INTERNAL_SERVER_ERROR
-            );
-        }
-
-        if (flow.getId() == null || flow.getId() <= 0) {
-            throw new BusinessException(
-                    ErrorCode.INTERNAL_SERVER_ERROR
-            );
-        }
+        ledger.initialize(fundAccount);
     }
-
 
     // ==================== F002 余额查询 ====================
 
@@ -403,67 +373,7 @@ public class FundServiceImpl implements FundService {
         }
 
 
-        // 9. 执行条件UPDATE
-        // 两个Mapper方法均接收正数金额
-
-        int updatedRows;
-
-        if (isDeposit) {
-
-            updatedRows = fundAccountMapper.deposit(
-                    accountId,
-                    amount
-            );
-
-        } else {
-
-            updatedRows = fundAccountMapper.withdraw(
-                    accountId,
-                    amount
-            );
-        }
-
-        // 已持有账户锁并完成业务条件检查，
-        // 正常情况下必须恰好更新一条记录。
-
-        if (updatedRows != 1) {
-
-            throw new BusinessException(
-                    ErrorCode.INTERNAL_SERVER_ERROR
-            );
-        }
-
-
-        // 10. 创建资金流水
-
-        FundFlow flow = new FundFlow();
-
-        flow.setAccountId(accountId);
-        flow.setFlowType(flowType);
-        flow.setAmount(signedAmount);
-        flow.setBalanceBefore(balanceBefore);
-        flow.setBalanceAfter(balanceAfter);
-        flow.setRequestId(requestId);
-
-
-        // 11. 插入资金流水
-
-        int flowRows = fundFlowMapper.insert(flow);
-
-        if (flowRows != 1) {
-
-            throw new BusinessException(
-                    ErrorCode.INTERNAL_SERVER_ERROR
-            );
-        }
-
-        if (flow.getId() == null || flow.getId() <= 0) {
-
-            throw new BusinessException(
-                    ErrorCode.INTERNAL_SERVER_ERROR
-            );
-        }
-
+        FundFlow flow = ledger.transfer(fundAccount, signedAmount, requestId);
 
         // 12. 查询实际持久化的资金流水
 
@@ -693,6 +603,9 @@ public class FundServiceImpl implements FundService {
                 formatAmount(flow.getBalanceBefore()),
                 formatAmount(flow.getBalanceAfter()),
                 flow.getRequestId(),
+                flow.getOrderId() == null ? null : flow.getOrderId().toString(),
+                formatAmount(flow.getFrozenBefore()),
+                formatAmount(flow.getFrozenAfter()),
                 createTime
         );
     }

@@ -37,11 +37,12 @@ class AccountLifecycleServiceTest {
     @Mock
     private FundAccountMapper fundAccountMapper;
 
+    @Mock private com.tradesim.order.mapper.TradeOrderMapper orders;
     private AccountService accountService;
 
     @BeforeEach
     void setUp() {
-        accountService = new AccountServiceImpl(accountMapper, fundAccountMapper);
+        accountService = new AccountServiceImpl(accountMapper, fundAccountMapper, orders);
     }
 
     private UpdateAccountRequest request(String name) {
@@ -202,6 +203,7 @@ class AccountLifecycleServiceTest {
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
     void closesWhenFundsAreAbsentOrZero(boolean initialized) {
+        when(orders.lockPending(ACCOUNT_ID)).thenReturn(null);
         when(accountMapper.findByUserIdForUpdate(USER_ID))
                 .thenReturn(account("ACTIVE", NEW_NAME));
         when(fundAccountMapper.findByAccountIdForUpdate(ACCOUNT_ID))
@@ -210,9 +212,10 @@ class AccountLifecycleServiceTest {
 
         accountService.closeAccount(USER_ID);
 
-        var order = inOrder(accountMapper, fundAccountMapper);
+        var order = inOrder(accountMapper, fundAccountMapper, orders);
         order.verify(accountMapper).findByUserIdForUpdate(USER_ID);
         order.verify(fundAccountMapper).findByAccountIdForUpdate(ACCOUNT_ID);
+        order.verify(orders).lockPending(ACCOUNT_ID);
         order.verify(accountMapper).closeAccount(USER_ID);
         verifyNoMoreInteractions(accountMapper, fundAccountMapper);
     }
@@ -220,6 +223,7 @@ class AccountLifecycleServiceTest {
     @ParameterizedTest
     @CsvSource({"0.01, 0.00", "0.00, 0.01"})
     void rejectsCloseWithAvailableOrFrozenFunds(String available, String frozen) {
+        when(orders.lockPending(ACCOUNT_ID)).thenReturn(null);
         when(accountMapper.findByUserIdForUpdate(USER_ID))
                 .thenReturn(account("ACTIVE", NEW_NAME));
         when(fundAccountMapper.findByAccountIdForUpdate(ACCOUNT_ID))
@@ -227,9 +231,10 @@ class AccountLifecycleServiceTest {
 
         assertBusinessError(ErrorCode.ACCOUNT_HAS_FUNDS, () -> accountService.closeAccount(USER_ID));
 
-        var order = inOrder(accountMapper, fundAccountMapper);
+        var order = inOrder(accountMapper, fundAccountMapper, orders);
         order.verify(accountMapper).findByUserIdForUpdate(USER_ID);
         order.verify(fundAccountMapper).findByAccountIdForUpdate(ACCOUNT_ID);
+        order.verify(orders).lockPending(ACCOUNT_ID);
         verifyNoMoreInteractions(accountMapper, fundAccountMapper);
     }
 
@@ -269,15 +274,17 @@ class AccountLifecycleServiceTest {
     @ParameterizedTest
     @ValueSource(ints = {0, 2})
     void shouldRejectUnexpectedCloseRowCount(int rows) {
+        when(orders.lockPending(ACCOUNT_ID)).thenReturn(null);
         when(accountMapper.findByUserIdForUpdate(USER_ID))
                 .thenReturn(account("ACTIVE", NEW_NAME));
         when(accountMapper.closeAccount(USER_ID)).thenReturn(rows);
 
         assertBusinessError(ErrorCode.INTERNAL_SERVER_ERROR, () -> accountService.closeAccount(USER_ID));
 
-        var order = inOrder(accountMapper, fundAccountMapper);
+        var order = inOrder(accountMapper, fundAccountMapper, orders);
         order.verify(accountMapper).findByUserIdForUpdate(USER_ID);
         order.verify(fundAccountMapper).findByAccountIdForUpdate(ACCOUNT_ID);
+        order.verify(orders).lockPending(ACCOUNT_ID);
         order.verify(accountMapper).closeAccount(USER_ID);
     }
 

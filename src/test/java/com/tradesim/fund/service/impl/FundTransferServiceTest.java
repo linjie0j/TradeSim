@@ -16,7 +16,8 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
-import org.mockito.InjectMocks;
+import com.tradesim.fund.service.FundLedgerService;
+import org.junit.jupiter.api.BeforeEach;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -39,7 +40,12 @@ class FundTransferServiceTest {
     @Mock private AccountMapper accounts;
     @Mock private FundAccountMapper funds;
     @Mock private FundFlowMapper flows;
-    @InjectMocks private FundServiceImpl service;
+    private FundServiceImpl service;
+
+    @BeforeEach
+    void constructService() {
+        service = new FundServiceImpl(accounts, funds, flows, new FundLedgerService(funds, flows));
+    }
 
     @ParameterizedTest
     @CsvSource({
@@ -90,6 +96,8 @@ class FundTransferServiceTest {
         assertEquals(signed, written.getAmount());
         assertEquals(new BigDecimal(before), written.getBalanceBefore());
         assertEquals(new BigDecimal(after), written.getBalanceAfter());
+        assertEquals(new BigDecimal(frozen), written.getFrozenBefore());
+        assertEquals(new BigDecimal(frozen), written.getFrozenAfter());
         assertEquals(KEY, written.getRequestId());
         assertEquals(Long.toString(FLOW), response.getFlowId());
         assertEquals(Long.toString(ACCOUNT), response.getAccountId());
@@ -256,6 +264,8 @@ class FundTransferServiceTest {
         flow.setAmount(new BigDecimal(amount));
         flow.setBalanceBefore(new BigDecimal(before));
         flow.setBalanceAfter(new BigDecimal(after));
+        flow.setFrozenBefore(new BigDecimal("0.00"));
+        flow.setFrozenAfter(new BigDecimal("0.00"));
         flow.setRequestId(KEY);
         flow.setCreateTime(CREATED);
         return flow;

@@ -42,8 +42,6 @@ const initial = computed(
 )
 
 const businessMenus = [
-  { name: '模拟交易', mark: '交易' },
-  { name: '交易委托', mark: '委托' },
   { name: '证券持仓', mark: '持仓' }
 ]
 
@@ -179,6 +177,13 @@ onUnmounted(() => {
           <span>自选证券</span>
         </RouterLink>
 
+        <RouterLink class="nav-item" to="/trade">
+          <span class="nav-mark">买</span><span>模拟交易</span>
+        </RouterLink>
+        <RouterLink class="nav-item" to="/orders">
+          <span class="nav-mark">委</span><span>交易委托</span>
+        </RouterLink>
+
         <button
           v-for="item in businessMenus"
           :key="item.name"
@@ -204,7 +209,7 @@ onUnmounted(() => {
       </nav>
 
       <div class="sidebar-footer">
-        <div class="version-label">TradeSim v0.7.0</div>
+        <div class="version-label">TradeSim v0.8.0</div>
         <div>证券模拟交易平台</div>
       </div>
     </aside>
@@ -236,6 +241,7 @@ onUnmounted(() => {
       </header>
 
       <main class="main-content">
+        <p class="simulation-notice">仅模拟限价买入、资金冻结、撤单及到期解冻，不产生实际证券成交。</p>
         <section v-if="verifyError" class="surface verify-panel">
           <h2>暂时无法验证身份</h2>
 
@@ -300,6 +306,7 @@ onUnmounted(() => {
 </template>
 
 <style scoped>
+.simulation-notice { margin: 0 0 16px; font-size: 13px; line-height: 1.6; color: #536882; }
 .workspace {
   min-height: 100vh;
   display: grid;

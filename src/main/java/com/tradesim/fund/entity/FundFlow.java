@@ -36,6 +36,9 @@ public class FundFlow {
 
     // 业务幂等键
     private String requestId;
+    private Long orderId;
+    private BigDecimal frozenBefore;
+    private BigDecimal frozenAfter;
 
     // 流水创建时间
     private LocalDateTime createTime;

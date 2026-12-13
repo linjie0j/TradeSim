@@ -52,6 +52,19 @@ public enum ErrorCode {
     SECURITY_NOT_ELIGIBLE(3009, 409, "该证券当前不可加入自选"),
 
     // 用户与权限相关错误
+    NOT_TRADING_DAY(4001, 409, "非交易日"),
+    OUTSIDE_SESSION(4002, 409, "当前不在委托时段"),
+    MISSING_CALENDAR(4003, 409, "交易日历缺失"),
+    ORDER_INELIGIBLE(4004, 409, "证券不符合委托条件"),
+    INVALID_ORDER_PRICE(4005, 400, "委托价格无效"),
+    INVALID_ORDER_QUANTITY(4006, 400, "委托数量无效"),
+    ORDER_NOT_FOUND(4007, 404, "委托不存在"),
+    ORDER_STATE_CONFLICT(4008, 409, "委托状态冲突"),
+    ORDER_KEY_CONFLICT(4009, 409, "委托幂等请求内容不一致"),
+    PENDING_ORDERS(4010, 409, "存在未完成委托，无法销户"),
+    RESERVE_LIMIT(4011, 400, "委托冻结金额超过上限"),
+    ORDER_ACCOUNT_CHANGED(4012, 409, "当前证券账户与提交时不一致"),
+
     USERNAME_ALREADY_EXISTS(1003, 409, "用户名已存在"),
     INVALID_CREDENTIALS(1004, 401, "用户名或密码错误"),
     USER_DISABLED(1005, 403, "用户已停用"),
