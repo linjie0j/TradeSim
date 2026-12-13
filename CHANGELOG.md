@@ -1,5 +1,15 @@
 # TradeSim 变更记录
 
+## v0.8.0 · 2026-12-12（业务完成，待提交与发布审批）
+
+- 增加 O001–O005 当日限价买入预估、提交、本人委托分页、详情和撤单。暂不产生模拟成交或实际手续费。
+- 新增共享 FundLedgerService。资金初始化、转入、转出、委托冻结和解冻统一在调用方事务内记录可用余额及冻结余额快照。
+- 新增启动补偿和每分钟到期扫描，单笔 REQUIRES_NEW 处理，并以有界游标避免持续失败的前序委托饿死后续记录。
+- 前端新增 /trade 与 /orders，资金流水显示委托链接和冻结快照，待确认提交支持原键人工恢复。
+- O002 新增 X-Expected-Account-Id 断言头，防止身份切换竞态下以新身份提交旧请求，冲突返回 409/4012。
+- 新增 fund_flow 收尾迁移 sql/v0.8.0-order-finalize.sql。须先执行订单资金增量迁移、更新显式快照写入端并核验严格模式。
+- 本机开发库迁移、交易日历同步、Java 17 实际运行和 MySQL 8.0.46 兼容性验证均已 PASS；隔离测试和真实 Chrome 综合验收已完成。其他目标环境仍需按迁移手册执行。Git Commit、Push、Tag 和 GitHub Release 尚未执行。
+
 ## v0.7.0 · 2026-12-12
 
 - 个人中心增加改密表单。新密码复用注册规则，改密同时递增持久化令牌版本，所有设备需要重新登录。缺少 `ver` 的旧 JWT 失效。单令牌退出撤销保持有效。
@@ -74,3 +84,5 @@
 
 - v0.2.0 建设基础前端并与 v0.1.0 用户接口联调，继续复用 Cookie Session。[ADR-002](docs/decisions/ADR-002-business-first-development.md) 记录新版业务路线及按需引入 JWT、Redis 等技术的决策。
 - 公开部署前的安全工作见 [README](README.md#十一公开部署前的安全待办)。
+
+详见[综合验收报告](docs/testing/v0.8.0-acceptance.md)、[开发库迁移验收](docs/testing/v0.8.0-dev-migration-acceptance.md)、[浏览器最终验收](docs/testing/v0.8.0-browser-final-acceptance.md)和[最终发布前收尾验收](docs/testing/v0.8.0-final-release-acceptance.md)。当前尚未执行 Git Commit、Push、Tag 或 GitHub Release。
