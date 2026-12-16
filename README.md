@@ -4,7 +4,22 @@
 
 **TradeSim** 是一个基于 Java Spring Boot 开发的证券模拟交易系统，旨在模拟证券交易平台的核心业务流程，包括用户管理、模拟账户、证券行情、买卖委托、成交撮合、资金管理、持仓管理及交易结算等。
 
-项目包含 Vue 3 前端和 Spring Boot 模块化单体后端，业务数据保存在 MySQL。当前实现版本为 **v0.8.0**。本版增加当日限价买入委托、预估、查询、撤单、自动到期和模拟资金冻结解冻。API 主版本仍为 /api/v1。业务开发、隔离测试验收、本机开发库迁移、Java 17 实际运行、MySQL 8.0.46 兼容性验证和真实 Chrome 综合验收均已完成。尚未执行 Git Commit、Push、Tag 或 GitHub Release。
+当前版本 **v0.9.0**。Vue 3 前端通过 /api/v1 访问 Spring Boot 模块化单体，MyBatis 连接 MySQL。系统基于日线模拟普通 A 股交易，仅供学习，无真实交易接口、实时订单簿或部分成交，未做公网生产部署。
+
+## 交易与结算
+
+交易日提交限价单，下一实际交易日为目标日。买入冻结限价本金和预估佣金，卖出仅冻结股份。目标日上海时间 15:00 截止撤单。最新覆盖目标日的 DAILY_BAR 同步成功后才判定。未成功则保留待处理和冻结。成功后无有效日线、停牌、ST 或 ST 未知、未触价均到期释放。
+
+| 方向 | 触价 | 整单成交价 | 结算 |
+|---|---|---|---|
+| 买入 | 最低价 ≤ 限价 | 开盘价与限价取小 | 从冻结中扣实际支出，退余款。含佣金计成本，T+1 解禁 |
+| 卖出 | 最高价 ≥ 限价 | 开盘价与限价取大 | 扣冻结股份，净收入入账。按加权平均成本扣减，清仓成本归零 |
+
+双边佣金取 5 元与成交金额万分之三的较大值，按分向上取整。暂不计印花税和过户费。低价零股可能因净收入不为正无法卖出。资金账户容量不足可能延迟卖出结算。T+1 依赖完整交易日历及可信同步记录。通过持仓、成交和资金流水页面可核对结果。
+
+写入按账户行锁串行化，成交、资金和持仓在同一事务提交。请求使用账户及 UUID 去重。响应丢失时保留标签页，原用户登录后先核对历史，再手动用原键重试。关闭标签页可能丢失 sessionStorage 待确认记录。
+
+[操作指南](docs/product/v0.9.0-trading-guide.md) · [交易 API](docs/api/v0.9.0-trading-api.md) · [OpenAPI](docs/api/v0.9.0-trading-api.openapi.json) · [事务决策](docs/decisions/ADR-005-order-fund-consistency.md) · [发布验收](docs/testing/v0.9.0-final-release-acceptance.md)
 
 本项目定位为个人 Java 后端工程实践项目，同时作为学习 Java 后端开发、数据库设计、事务管理、并发控制及业务系统架构的长期实践项目。
 
@@ -283,7 +298,7 @@ v0.1.0 用户模块本地综合验收共 84 项测试通过，失败、异常及
 - 已实现登录（`/login`）、注册（`/register`）、首页与工作台（`/home`）、个人中心（`/profile`）。
 - 已实现公共侧边栏和顶部导航、退出确认、正式 Logo 与 Favicon。
 - 已接入会话恢复、路由拦截、标签页返回时的身份验证，以及网络、业务错误和会话失效提示。
-- 证券行情、资金管理、自选证券和当日限价买入委托已开放。当前不产生模拟成交或持仓。
+- 已开放行情、自选、资金、模拟买卖、委托、持仓及成交查询。
 
 #### 模拟证券账户（v0.3.0）
 
@@ -309,13 +324,9 @@ v0.1.0 用户模块本地综合验收共 84 项测试通过，失败、异常及
 - v0.7.0 支持用户自助服务。用户可在个人中心修改密码，成功后所有设备重新登录。
 - 证券详情可加入和移除自选。登录后访问 `/watchlist` 可分页查看最新证券状态，无需开立证券账户。已选项后续变为 ST、状态未知或退市仍会保留。
 
-#### 当日限价买入与资金冻结（v0.8.0）
+#### v0.8.0 历史规则
 
-- 新增 `/trade` 与 `/orders`。支持 O001–O005 预估、提交、本人委托分页、详情、撤单及到期解冻。
-- 共享 `FundLedgerService` 统一初始化、转入、转出、冻结和解冻流水，记录真实可用与冻结余额快照。
-- 每单只冻结可用资金，不扣除总资金，不产生实际成交、手续费支出或持仓。
-验收报告记录 494 项 Maven 测试、Node 与 Python 回归、生产构建、MySQL 事务测试和真实 Chrome 流程。本机开发库迁移已 PASS，MySQL 8.0.46 兼容性已验证，正式提交和发布仍待审批。
-
+当日有效买入与到期解冻仅适用于旧版。升级前必须排查 PENDING 和冻结资金。
 详见 [v0.8.0 综合验收](docs/testing/v0.8.0-acceptance.md)、[最终发布前收尾验收](docs/testing/v0.8.0-final-release-acceptance.md)、[技术复盘](docs/testing/v0.8.0-technical-retrospective.md)、[委托 API](docs/api/v0.8.0-order-api.md) 与 [资金流水增量](docs/api/v0.8.0-fund-api.md)。
 ### 5.2 后续规划
 
@@ -328,9 +339,8 @@ v0.1.0 用户模块本地综合验收共 84 项测试通过，失败、异常及
 | v0.5.0 | 证券信息与行情 |
 | v0.6.0 | JWT 身份认证、Cookie 和 MySQL 撤销 |
 | v0.7.0 | 修改密码、全设备 JWT 失效与自选证券 |
-| v0.8.0 | 当日限价买入、资金冻结解冻与到期处理（业务已完成，提交与发布待审批） |
-| 后续版本 | 模拟成交与持仓（尚未实现） |
-| v0.9.0 | 清算对账与风控（规划） |
+| v0.8.0 | 当日限价买入、资金冻结与解冻 |
+| v0.9.0 | 下一交易日模拟买卖、T+1、持仓、成交与对账 |
 | 后续版本 | 资产统计与投资分析（规划） |
 
 | v1.0.0 | 完整系统测试、优化及部署发布 |
@@ -396,7 +406,7 @@ cd TradeSim
 4. 在选定的目标库执行 [v0.6.0 JWT 撤销迁移](docs/database/v0.6.0-jwt-revocation-migration.md)。
 5. 升级 v0.7.0 前按[数据库设计和迁移说明](docs/database/v0.7.0-user-watchlist.md)执行增量 SQL。本机开发库已完成 v0.7.0，执行前先核对状态，禁止重复迁移。
 6. v0.8.0 目标环境先备份并验证恢复，再执行 [委托与资金增量 SQL](sql/v0.8.0-order-fund.sql)。完成所有资金写入器和读取端的显式冻结快照适配后，暂停写入，再执行 [冻结快照收尾 SQL](sql/v0.8.0-order-finalize.sql)，验证省略快照的写入会失败。严格约束验收通过后才能启用新委托写入。
-本机开发库已完成 v0.8.0 结构迁移、交易日历同步和 R1–R4 对账，迁移验收为 PASS。隔离测试库也已完成 v0.8.0 结构及收尾验收，勿重复执行迁移。尚未迁移的其他目标环境仍须按本节顺序核实目标库、交易日历覆盖和备份恢复方案。
+7. v0.9.0 升级先停写、备份、恢复到副本，检查旧版待处理订单和冻结。依次执行 [交易迁移](sql/v0.9.0-trading.sql) 和 [卖出约束](sql/v0.9.0-sell-constraints.sql)。原件限定 trade_sim_test，其他库须按[迁移与恢复说明](docs/database/v0.9.0-trading-design.md#迁移与恢复)适配执行副本。禁止盲目重跑。
 
 ### 6.4 配置数据库与 JWT
 
@@ -412,7 +422,7 @@ src/main/resources/application.yml
 
 ### 6.5 同时启动前后端
 
-1. 启动本地 MySQL，完成目标库迁移并设置 `DB_PASSWORD` 和 `TRADESIM_JWT_SECRET`。本地 HTTP 在 PowerShell 执行 `$env:SPRING_PROFILES_ACTIVE = "local"`，再运行 `.\mvnw.cmd spring-boot:run`。也可用 `java -jar target/tradesim-0.8.0.jar --spring.profiles.active=local`。后端默认端口 8080。
+1. 启动本地 MySQL，完成目标库迁移并设置 `DB_PASSWORD` 和 `TRADESIM_JWT_SECRET`。本地 HTTP 在 PowerShell 执行 `$env:SPRING_PROFILES_ACTIVE = "local"`，再运行 `.\mvnw.cmd spring-boot:run`。也可用 `java -jar target/tradesim-0.9.0.jar --spring.profiles.active=local`。后端默认端口 8080。
 2. 保持后端运行，另开一个终端，从仓库根目录启动前端。
 
 ```bash
@@ -439,7 +449,7 @@ macOS / Linux：
 ./mvnw test
 ```
 
-数据库集成测试与浏览器写操作验收使用独立的 `trade_sim_test`。全新测试库按基础表、V4.1、v0.6.0、v0.7.0、v0.8.0 的顺序迁移；v0.8.0 先运行 `sql/v0.8.0-order-fund.sql`，再完成全部资金写入器显式快照适配后运行 `sql/v0.8.0-order-finalize.sql`。当前隔离测试库已完成 v0.8.0 结构及收尾验收，勿重复执行。设置 `DB_PASSWORD` 后使用独立测试配置。测试数据库守卫检查实际 JDBC 连接；浏览器验收后端仅监听回环地址，使用独立用户并定向清理数据。
+测试仅使用本机独立空库 trade_sim_test，按 6.3 完成全部迁移。默认端口 3306。隔离验证可设置 TRADESIM_TEST_DB_PORT=11972，守卫要求实际端口和 MySQL 8.0.46 匹配。设置 DB_PASSWORD，浏览器测试另设 TS_PLAYWRIGHT 指向外部 Playwright 模块，安装 Chrome 并预留 5173 端口。跨进程测试需要读取 performance_schema 锁等待，强杀仅作用于自建子 JVM。
 
 2026-12-06 本地 v0.3.0 验收通过。Maven `clean test` 通过 144 项，失败、错误和跳过均为 0。Python 隔离 HTTP 回归通过 112 项，报告成功生成且进程退出码为 0。前端生产构建成功，Chrome 完成 9 组隔离浏览器检查，包括账户生命周期、会话失效、停用、网络及数据库故障和 CSRF。验收结束后 `trade_sim_test` 用户与账户均为 0 行。
 
@@ -447,13 +457,13 @@ v0.4.0 本地验收通过前端生产构建、Maven 299 项、旧版 Python HTTP
 
 第四批市场专项 105/105，Maven `clean test` 和带测试 `package` 各 404/404。完整结果与实机环境见[第四批验收报告](docs/testing/v0.5.0-stage3-batch4-acceptance.md)。
 
-使用 `./mvnw clean verify` 或 Windows 上的 `.\mvnw.cmd clean verify` 构建 `target/tradesim-0.8.0.jar`。v0.8.0 的 `clean test` 与带测试 `package` 各通过 494 项，失败、错误和跳过均为 0。Node 测试 10/10、Python 离线测试 14/14、前端生产构建及 OpenAPI 样例校验通过。详细结果见 [v0.8.0 综合验收报告](docs/testing/v0.8.0-acceptance.md)。
+使用 JDK 17 运行 mvn clean test 和 mvn package。产物为 target/tradesim-0.9.0.jar。外部行情快照通过 Maven 系统属性 tradesim.market-data.snapshot 指定。另运行 node --test frontend/src/utils/*.test.js、npm --prefix frontend run build，在 scripts/market-data 下执行 python -m unittest discover -s tests -v。
 
 ---
 
 ## 七、API 接口
 
-当前接口包括 [用户 U001–U004](docs/api/v0.6.0-user-api.md)、[证券账户 A001–A004](docs/api/v0.3.0-account-api.md)、[资金 F001–F005 v0.8.0 增量](docs/api/v0.8.0-fund-api.md)及 [OpenAPI](docs/api/v0.8.0-fund-api.openapi.json)、[证券行情 S001–S004](docs/api/v0.5.0-security-market-api.md)、[U005 密码与 W001–W004 自选](docs/api/v0.7.0-user-watchlist-api.md)和[委托 O001–O005](docs/api/v0.8.0-order-api.md)及 [OpenAPI](docs/api/v0.8.0-order-api.openapi.json)。所有受保护接口遵循 [JWT 与 Origin 约定](docs/api/api-conventions.md#5-认证与授权)。
+身份、证券账户、行情与自选接口沿用[接口约定](docs/api/api-conventions.md)。买卖、撤单、持仓、成交及资金字段以 [v0.9.0 契约](docs/api/v0.9.0-trading-api.md)为准。
 
 | 方法 | 接口 | 功能 | 当前状态 |
 |---|---|---|---|
@@ -464,11 +474,14 @@ v0.4.0 本地验收通过前端生产构建、Maven 299 项、旧版 Python HTTP
 | PATCH | `/api/v1/users/me/password` | 修改本人密码 | 本地开发 |
 | GET | `/api/v1/watchlist/me/items` | 本人自选分页 | 本地开发 |
 | GET / PUT / DELETE | `/api/v1/watchlist/me/items/{securityId}` | 查询状态、加入、移除 | 本地开发 |
-| POST | `/api/v1/orders/preview` | 委托预估 O001 | v0.8.0 本地验收 |
-| POST | `/api/v1/orders` | 限价买入 O002 | v0.8.0 本地验收 |
-| GET | `/api/v1/orders` | 委托分页 O003 | v0.8.0 本地验收 |
-| GET | `/api/v1/orders/{orderId}` | 委托详情 O004 | v0.8.0 本地验收 |
-| POST | `/api/v1/orders/{orderId}/cancel` | 撤单 O005 | v0.8.0 本地验收 |
+| POST | `/api/v1/orders/preview` | 委托预估 O001 | v0.9.0 |
+| POST | `/api/v1/orders` | 限价买入 O002 | v0.9.0 |
+| GET | `/api/v1/orders` | 委托分页 O003 | v0.9.0 |
+| GET | `/api/v1/orders/{orderId}` | 委托详情 O004 | v0.9.0 |
+| POST | `/api/v1/orders/{orderId}/cancel` | 撤单 O005 | v0.9.0 |
+| POST | /api/v1/orders/sell/preview、/api/v1/orders/sell | 卖出预估及提交 | v0.9.0 |
+| GET | /api/v1/positions、/api/v1/positions/{securityId} | 持仓列表及详情 | v0.9.0 |
+| GET | /api/v1/trades | 成交查询 | v0.9.0 |
 
 ### 用户注册
 
@@ -525,22 +538,7 @@ HTTP 409 Conflict
 
 ## 八、数据库设计
 
-v0.8.0 在既有十张表基础上新增 `trade_order`，并扩展 `fund_flow` 的冻结前后余额快照和关联委托字段。沿用 `fund_account.available_balance` 与 `fund_account.frozen_balance`，不新增独立冻结账户表。委托、资金更新及流水写入处于同一事务。
-
-| 表 | 用途 | 当前开发库 |
-|---|---|---|
-| `sys_user`、`trade_account`、`fund_account`、`fund_flow` | 用户、证券账户及共享资金账务 | 本机开发库已迁移并验收 |
-| `security`、`security_daily_bar`、`market_trade_calendar`、`market_sync_log` | 证券基础数据、历史行情、交易日历及同步记录 | 本机开发库已迁移，日历同步至 2026-12-31 |
-| `auth_jwt_revocation`、`user_watchlist_item` | JWT 撤销及自选关系 | 本机开发库已迁移并验收 |
-| `trade_order` | 当日限价买入委托和终态 | 本机开发库及隔离测试库均已完成结构验收 |
-
-在终态仍保留订单初始冻结金额。冻结不改变资金总额。`sql/v0.8.0-order-reconcile.sql` 提供 R1–R4 对账查询，检查账户冻结汇总、委托与流水唯一性、双余额流水连续性及错户或孤儿记录。
-
-本机开发库已完成 v0.8.0 DDL、交易日历同步、备份恢复演练和 R1–R4 对账，结果见开发库迁移验收。尚未迁移的其他目标环境仍必须按数据库设计与顺序执行，并在启用委托前完成最终约束收尾。隔离测试库的迁移结果和浏览器范围见最终发布前收尾验收。
-
-数据库设计遵循唯一约束、外键、CHECK 和事务保护关键数据的一致性。跨表汇总不能由单表 CHECK 保证，需通过统一事务、条件状态转换和对账 SQL 协同验证。
-
----
+14 张业务表。trade_order 存委托，trade_execution 按订单唯一，trade_position 按账户及证券唯一，position_t1_release 按买入成交唯一。fund_flow 保存余额和冻结快照及成交关联。在同一只读一致快照中执行 [R1–R5](sql/v0.9.0-position-reconcile.sql) 和 [R6–R9](sql/v0.9.0-trade-reconcile.sql)，逐条确认异常结果为空。
 
 ## 九、开发规范
 
@@ -582,54 +580,9 @@ git push origin main
 
 ---
 
-## 十、项目后续方向
+## 十、项目范围
 
-TradeSim 不仅是一个用户管理系统，最终目标是实现一个具有完整模拟交易闭环的证券交易平台。
-
-核心业务流程：
-
-```text
-用户注册
-   |
-   v
-用户登录与身份认证
-   |
-   v
-模拟账户开户
-   |
-   v
-获取证券行情
-   |
-   v
-提交买入 / 卖出委托
-   |
-   v
-交易检查与资金冻结
-   |
-   v
-模拟成交撮合
-   |
-   v
-交易结算
-   |
-   v
-更新资金与持仓
-   |
-   v
-投资收益分析
-```
-
-后续重点关注：
-
-1. 数据库事务与资金一致性。
-2. 交易委托与状态流转。
-3. 并发场景下的数据安全。
-4. 资金冻结、解冻及流水设计。
-5. 模拟撮合与交易结算。
-6. RESTful API 设计与系统测试。
-7. 项目部署及生产环境配置。
-
----
+后续性能优化与容量评估需基于实际负载。本版本仅在本地环境验收。
 
 ## 十一、公开部署前的安全待办
 
@@ -655,4 +608,4 @@ TradeSim 是个人学习与工程实践项目，主要用于探索 Java 后端�
 
 **Author:** HeHe
 
-**Current Version:** v0.8.0（业务完成，Git 提交与正式发布待审批）
+**Current Version** v0.9.0

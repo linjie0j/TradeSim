@@ -1,6 +1,13 @@
 # TradeSim 变更记录
 
-## v0.8.0 · 2026-12-12（业务完成，待提交与发布审批）
+## v0.9.0
+
+- 普通 A 股限价买卖以提交后的下一交易日为目标，可信日线同步后整单模拟撮合。买入从冻结资金结算，卖出冻结股份、净收入入账。
+- 新增 T+1 解禁、持仓与成交查询、加权平均成本、零股清仓、买卖前端、异常后原 UUID 手动恢复、销户检查及 R1–R9 对账。
+- 升级前停写、检查旧 PENDING 与冻结、备份并验证恢复。依次执行 sql/v0.9.0-trading.sql、sql/v0.9.0-sell-constraints.sql。原件限定测试库，见[迁移说明](docs/database/v0.9.0-trading-design.md#迁移与恢复)。
+- 仅模拟普通 A 股，不支持实时、部分成交或真实交易。最低佣金可能阻止低价零股清仓。余额上限可能使卖出等待结算。待确认记录受 sessionStorage 生命周期限制。
+
+## v0.8.0 · 2026-12-12
 
 - 增加 O001–O005 当日限价买入预估、提交、本人委托分页、详情和撤单。暂不产生模拟成交或实际手续费。
 - 新增共享 FundLedgerService。资金初始化、转入、转出、委托冻结和解冻统一在调用方事务内记录可用余额及冻结余额快照。
@@ -85,4 +92,4 @@
 - v0.2.0 建设基础前端并与 v0.1.0 用户接口联调，继续复用 Cookie Session。[ADR-002](docs/decisions/ADR-002-business-first-development.md) 记录新版业务路线及按需引入 JWT、Redis 等技术的决策。
 - 公开部署前的安全工作见 [README](README.md#十一公开部署前的安全待办)。
 
-详见[综合验收报告](docs/testing/v0.8.0-acceptance.md)、[开发库迁移验收](docs/testing/v0.8.0-dev-migration-acceptance.md)、[浏览器最终验收](docs/testing/v0.8.0-browser-final-acceptance.md)和[最终发布前收尾验收](docs/testing/v0.8.0-final-release-acceptance.md)。当前尚未执行 Git Commit、Push、Tag 或 GitHub Release。
+详见[综合验收报告](docs/testing/v0.8.0-acceptance.md)、[开发库迁移验收](docs/testing/v0.8.0-dev-migration-acceptance.md)、[浏览器最终验收](docs/testing/v0.8.0-browser-final-acceptance.md)和[最终发布前收尾验收](docs/testing/v0.8.0-final-release-acceptance.md)。
