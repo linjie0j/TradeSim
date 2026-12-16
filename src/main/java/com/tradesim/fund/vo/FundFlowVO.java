@@ -1,5 +1,6 @@
 package com.tradesim.fund.vo;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import lombok.Getter;
 import lombok.AllArgsConstructor;
 
@@ -34,6 +35,10 @@ public class FundFlowVO {
     // 幂等请求标识
     private final String requestId;
     private final String orderId;
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    private final String executionId;
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    private final String settlementAmount;
     private final String frozenBefore;
     private final String frozenAfter;
 

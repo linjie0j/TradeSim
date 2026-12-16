@@ -38,6 +38,10 @@ async function refreshUser() {
         throw new Error('用户信息响应格式异常')
       }
 
+      if (currentUser.value && currentUser.value.id !== user.id) {
+        pending = null
+        identityVersion.value++
+      }
       currentUser.value = user
       sessionIssue.value = ''
       return user

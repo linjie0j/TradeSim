@@ -55,7 +55,7 @@ class MarketDataTaskIntegrationTest {
 
     @BeforeEach
     void checkIsolation() {
-        assertEquals("jdbc:mysql://127.0.0.1:3306/trade_sim_test", dataSource.getJdbcUrl());
+        assertEquals(com.tradesim.testing.TestDatabaseGuard.expectedTestJdbcUrl(), dataSource.getJdbcUrl());
         assertEquals("trade_sim_test", jdbc.queryForObject("SELECT DATABASE()", String.class));
         assertEquals(0, count("SELECT COUNT(*) FROM security WHERE id=0"));
     }
@@ -146,6 +146,18 @@ class MarketDataTaskIntegrationTest {
 
         fault.clear();
         var scheduled = remember(tasks.scheduledDailyBar(C.atTime(18, 30), 3));
+        var dailyIds = jdbc.queryForList("""
+                SELECT id FROM market_sync_log WHERE id>? AND task_type='DAILY_BAR' AND trigger_type='SCHEDULED'
+                  AND target_start_date BETWEEN ? AND ? AND target_start_date=target_end_date ORDER BY target_start_date
+                """,Long.class,scheduled.logId(),A,C);
+        logIds.addAll(dailyIds);
+        assertEquals(2,dailyIds.size());
+        var repair = logs.findById(dailyIds.get(0));
+        var today = logs.findById(dailyIds.get(1));
+        assertEquals(B,repair.getTargetStartDate());
+        assertEquals("PARTIAL",repair.getStatus());
+        assertEquals(C,today.getTargetStartDate());
+        assertEquals("SUCCESS",today.getStatus());
         assertLog(scheduled, "DAILY_BAR", "SCHEDULED", PARTIAL, 3, 2, 1, 0);
         assertNotNull(bars.findByKey(id, B));
     }

@@ -34,14 +34,14 @@ public class OrderController {
     private static final JsonMapper JSON = JsonMapper.builder()
             .enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS,
                     DeserializationFeature.FAIL_ON_READING_DUP_TREE_KEY).build();
-    private static final Set<String> FILTERS = Set.of("page", "pageSize", "status", "startDate", "endDate");
+    private static final Set<String> FILTERS = Set.of("page", "pageSize", "status", "side", "startDate", "endDate");
     private final RequestAuthHelper auth;
     private final OrderService orders;
     private final OrderReleaseService release;
 
     @PostMapping(value="/preview", consumes="application/json")
     public ResponseEntity<Result<Preview>> preview(HttpServletRequest req, @RequestBody byte[] body) {
-        return success(200, orders.preview(user(req), parse(body)));
+        return success(200, orders.preview(user(req), parse(body,false)));
     }
 
     @PostMapping(consumes="application/json")
@@ -49,9 +49,24 @@ public class OrderController {
         long user = user(req);
         long expected = id(header(req, "X-Expected-Account-Id"), VALIDATION_FAILED);
         String key = header(req, "Idempotency-Key");
-        var input = parse(body);
+        var input = parse(body,false);
         var result = retry(() -> orders.submit(user, expected, key, input));
         return success(result.created() ? 201 : 200, result.order());
+    }
+
+    @PostMapping(value="/sell/preview", consumes="application/json")
+    public ResponseEntity<Result<OrderService.SellPreview>> sellPreview(HttpServletRequest req,@RequestBody byte[] body) {
+        return success(200,orders.sellPreview(user(req),parse(body,true)));
+    }
+
+    @PostMapping(value="/sell", consumes="application/json")
+    public ResponseEntity<Result<Order>> sell(HttpServletRequest req,@RequestBody byte[] body) {
+        long user=user(req);
+        long expected=id(header(req,"X-Expected-Account-Id"),VALIDATION_FAILED);
+        String key=header(req,"Idempotency-Key");
+        var input=parse(body,true);
+        var result=retry(()->orders.submit(user,expected,key,input));
+        return success(result.created()?201:200,result.order());
     }
 
     @GetMapping
@@ -62,11 +77,13 @@ public class OrderController {
         int page = number(req.getParameter("page"), 1, Integer.MAX_VALUE);
         int size = number(req.getParameter("pageSize"), 20, 100);
         String status = req.getParameter("status");
-        check(status == null || Set.of("PENDING", "CANCELED", "EXPIRED").contains(status), VALIDATION_FAILED);
+        check(status == null || Set.of("PENDING", "FILLED", "CANCELED", "EXPIRED").contains(status), VALIDATION_FAILED);
         LocalDate start = date(req.getParameter("startDate"));
         LocalDate end = date(req.getParameter("endDate"));
         check(start == null || end == null || !start.isAfter(end), VALIDATION_FAILED);
-        return success(200, orders.list(user, page, size, status, start, end));
+        String side=req.getParameter("side");
+        check(side==null || Set.of("BUY","SELL").contains(side),VALIDATION_FAILED);
+        return success(200, orders.list(user, page, size, status, start, end,side));
     }
 
     @GetMapping("/{orderId}")
@@ -96,7 +113,7 @@ public class OrderController {
         return value;
     }
 
-    private static Input parse(byte[] body) {
+    private static Input parse(byte[] body, boolean sell) {
         JsonNode tree;
         try {
             tree = JSON.readTree(body);
@@ -111,7 +128,7 @@ public class OrderController {
                 && tree.hasNonNull("orderQuantity"), VALIDATION_FAILED);
         check(security.isString() && price.isString() && quantity.isIntegralNumber(), INVALID_JSON);
         check(quantity.canConvertToInt(), INVALID_ORDER_QUANTITY);
-        return OrderRules.input(security.asString(), price.asString(), quantity.asInt());
+        return OrderRules.input(security.asString(), price.asString(), quantity.asInt(),sell);
     }
 
     private static int number(String value, int fallback, int max) {

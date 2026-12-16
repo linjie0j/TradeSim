@@ -44,6 +44,36 @@ public class FundLedgerService {
         reserve(account, orderId, amount, false);
     }
 
+    public void settleSell(FundAccount account,long orderId,long executionId,BigDecimal net) {
+        require(orderId>0 && executionId>0 && net.signum()>0);
+        var available=account.getAvailableBalance();
+        var frozen=account.getFrozenBalance();
+        if (available.add(frozen).add(net).compareTo(new BigDecimal("1000000000.00"))>0) {
+            org.slf4j.LoggerFactory.getLogger(FundLedgerService.class)
+                    .warn("卖出入账超过资金总额上限 order={} 保留冻结股份待重试",orderId);
+            throw new BusinessException(ErrorCode.FUND_BALANCE_LIMIT_EXCEEDED);
+        }
+        require(funds.deposit(account.getAccountId(),net)==1);
+        record(account.getAccountId(),"SELL_SETTLEMENT",net,available,frozen,frozen,
+                "SS:"+executionId,orderId,executionId,net);
+    }
+
+    public void settleBuy(FundAccount account, long orderId, long executionId,
+                          BigDecimal reserve, BigDecimal cost) {
+        BigDecimal before = account.getFrozenBalance();
+        BigDecimal refund = reserve.subtract(cost);
+        require(orderId > 0 && executionId > 0 && cost.signum() > 0 && refund.signum() >= 0
+                && before.compareTo(reserve) >= 0);
+        require(funds.spendFrozen(account.getAccountId(), cost) == 1);
+        BigDecimal remaining = before.subtract(cost);
+        record(account.getAccountId(), "BUY_SETTLEMENT", BigDecimal.ZERO, account.getAvailableBalance(),
+                before, remaining, "BS:" + executionId, orderId, executionId, cost);
+        if (refund.signum() > 0) {
+            account.setFrozenBalance(remaining);
+            reserve(account, orderId, refund, false);
+        }
+    }
+
     private void reserve(FundAccount account, long orderId, BigDecimal amount, boolean freeze) {
         require(amount.signum() > 0 && orderId > 0);
         BigDecimal delta = freeze ? amount : amount.negate();
@@ -56,7 +86,16 @@ public class FundLedgerService {
 
     private FundFlow record(long accountId, String type, BigDecimal amount, BigDecimal available,
                             BigDecimal frozenBefore, BigDecimal frozenAfter, String key, Long orderId) {
+        return record(accountId, type, amount, available, frozenBefore, frozenAfter, key, orderId,
+                null, BigDecimal.ZERO);
+    }
+
+    private FundFlow record(long accountId, String type, BigDecimal amount, BigDecimal available,
+                            BigDecimal frozenBefore, BigDecimal frozenAfter, String key, Long orderId,
+                            Long executionId, BigDecimal settlement) {
         FundFlow flow = new FundFlow();
+        flow.setExecutionId(executionId);
+        flow.setSettlementAmount(settlement);
         flow.setAccountId(accountId);
         flow.setFlowType(type);
         flow.setAmount(amount);

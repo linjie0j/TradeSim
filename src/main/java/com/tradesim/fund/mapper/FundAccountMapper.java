@@ -127,4 +127,10 @@ public interface FundAccountMapper {
           AND available_balance >= #{delta} AND frozen_balance >= -#{delta}
         """)
     int moveReserve(@Param("id") long id, @Param("delta") BigDecimal delta);
+
+    @Update("""
+        UPDATE fund_account SET frozen_balance=frozen_balance-#{cost}
+        WHERE account_id=#{id} AND frozen_balance>=#{cost} AND #{cost}>0
+        """)
+    int spendFrozen(@Param("id") long id, @Param("cost") BigDecimal cost);
 }

@@ -475,7 +475,7 @@ class MarketDataSyncTransactionTest {
     private <T> T independently(Function<JdbcTemplate, T> action) {
         assertFalse(TransactionSynchronizationManager.isActualTransactionActive());
         var hikari = assertInstanceOf(HikariDataSource.class, dataSource);
-        assertEquals("jdbc:mysql://127.0.0.1:3306/trade_sim_test", hikari.getJdbcUrl());
+        assertEquals(com.tradesim.testing.TestDatabaseGuard.expectedTestJdbcUrl(), hikari.getJdbcUrl());
         try (Connection connection = DriverManager.getConnection(hikari.getJdbcUrl(), hikari.getUsername(), hikari.getPassword())) {
             assertTrue(connection.getAutoCommit());
             var reader = new JdbcTemplate(new SingleConnectionDataSource(connection, true));

@@ -203,6 +203,7 @@ class AccountLifecycleServiceTest {
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
     void closesWhenFundsAreAbsentOrZero(boolean initialized) {
+        when(orders.lockHolding(ACCOUNT_ID)).thenReturn(null);
         when(orders.lockPending(ACCOUNT_ID)).thenReturn(null);
         when(accountMapper.findByUserIdForUpdate(USER_ID))
                 .thenReturn(account("ACTIVE", NEW_NAME));
@@ -215,6 +216,7 @@ class AccountLifecycleServiceTest {
         var order = inOrder(accountMapper, fundAccountMapper, orders);
         order.verify(accountMapper).findByUserIdForUpdate(USER_ID);
         order.verify(fundAccountMapper).findByAccountIdForUpdate(ACCOUNT_ID);
+        order.verify(orders).lockHolding(ACCOUNT_ID);
         order.verify(orders).lockPending(ACCOUNT_ID);
         order.verify(accountMapper).closeAccount(USER_ID);
         verifyNoMoreInteractions(accountMapper, fundAccountMapper);
@@ -223,6 +225,7 @@ class AccountLifecycleServiceTest {
     @ParameterizedTest
     @CsvSource({"0.01, 0.00", "0.00, 0.01"})
     void rejectsCloseWithAvailableOrFrozenFunds(String available, String frozen) {
+        when(orders.lockHolding(ACCOUNT_ID)).thenReturn(null);
         when(orders.lockPending(ACCOUNT_ID)).thenReturn(null);
         when(accountMapper.findByUserIdForUpdate(USER_ID))
                 .thenReturn(account("ACTIVE", NEW_NAME));
@@ -234,6 +237,7 @@ class AccountLifecycleServiceTest {
         var order = inOrder(accountMapper, fundAccountMapper, orders);
         order.verify(accountMapper).findByUserIdForUpdate(USER_ID);
         order.verify(fundAccountMapper).findByAccountIdForUpdate(ACCOUNT_ID);
+        order.verify(orders).lockHolding(ACCOUNT_ID);
         order.verify(orders).lockPending(ACCOUNT_ID);
         verifyNoMoreInteractions(accountMapper, fundAccountMapper);
     }
@@ -274,6 +278,7 @@ class AccountLifecycleServiceTest {
     @ParameterizedTest
     @ValueSource(ints = {0, 2})
     void shouldRejectUnexpectedCloseRowCount(int rows) {
+        when(orders.lockHolding(ACCOUNT_ID)).thenReturn(null);
         when(orders.lockPending(ACCOUNT_ID)).thenReturn(null);
         when(accountMapper.findByUserIdForUpdate(USER_ID))
                 .thenReturn(account("ACTIVE", NEW_NAME));
@@ -284,6 +289,7 @@ class AccountLifecycleServiceTest {
         var order = inOrder(accountMapper, fundAccountMapper, orders);
         order.verify(accountMapper).findByUserIdForUpdate(USER_ID);
         order.verify(fundAccountMapper).findByAccountIdForUpdate(ACCOUNT_ID);
+        order.verify(orders).lockHolding(ACCOUNT_ID);
         order.verify(orders).lockPending(ACCOUNT_ID);
         order.verify(accountMapper).closeAccount(USER_ID);
     }

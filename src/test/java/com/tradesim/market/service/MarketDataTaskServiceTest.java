@@ -112,7 +112,9 @@ class MarketDataTaskServiceTest {
         calls.verify(sync).syncDaily(DAY);
         verifyNoMoreInteractions(sync);
         verify(calendar, never()).findTradingDays(anyString(), any(), any());
-        verify(logs).start(DAILY_BAR, SCHEDULED, null, null);
+        verify(logs).start(DAILY_BAR, SCHEDULED, DAY.minusDays(4), DAY.minusDays(4));
+        verify(logs).start(DAILY_BAR, SCHEDULED, DAY, DAY);
+        verify(logs, never()).start(DAILY_BAR, SCHEDULED, DAY.minusDays(1), DAY.minusDays(1));
     }
 
     @Test

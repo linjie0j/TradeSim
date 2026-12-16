@@ -1,11 +1,13 @@
 spring:
   datasource:
-    url: jdbc:mysql://127.0.0.1:3306/trade_sim_test
+    url: jdbc:mysql://127.0.0.1:${TRADESIM_TEST_DB_PORT:3306}/trade_sim_test
   sql:
     init:
       mode: never
 
 tradesim:
+  positions:
+    t1-release-enabled: false
   orders:
     expiry-enabled: false
   jwt:

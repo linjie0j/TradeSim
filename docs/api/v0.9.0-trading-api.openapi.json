@@ -1,0 +1,1298 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "TradeSim v0.9.0 Trading API",
+    "version": "0.9.0",
+    "description": "JWT Cookie 本人账户。金额、价格和 ID 为十进制字符串。"
+  },
+  "servers": [
+    {
+      "url": "/api/v1"
+    }
+  ],
+  "security": [
+    {
+      "jwtCookie": []
+    }
+  ],
+  "paths": {
+    "/positions": {
+      "get": {
+        "summary": "List current user's positions",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Page"
+          },
+          {
+            "$ref": "#/components/parameters/PageSize"
+          },
+          {
+            "name": "securityId",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "pattern": "^[1-9][0-9]*$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Position page",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PositionPageResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation failed"
+          },
+          "401": {
+            "description": "Unauthenticated"
+          }
+        }
+      }
+    },
+    "/positions/{securityId}": {
+      "get": {
+        "summary": "Get current user's position for a security",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/SecurityIdPath"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Position",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PositionResult"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No position"
+          },
+          "400": {
+            "description": "Validation failed"
+          },
+          "401": {
+            "description": "Unauthenticated"
+          }
+        }
+      }
+    },
+    "/trades": {
+      "get": {
+        "summary": "List current user's executions",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Page"
+          },
+          {
+            "$ref": "#/components/parameters/PageSize"
+          },
+          {
+            "name": "securityId",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "side",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "BUY",
+                "SELL"
+              ]
+            }
+          },
+          {
+            "name": "startDate",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "endDate",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Execution page",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TradePageResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation failed"
+          },
+          "401": {
+            "description": "Unauthenticated"
+          }
+        }
+      }
+    },
+    "/orders/sell/preview": {
+      "post": {
+        "summary": "Preview a sell limit order",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SellRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Estimate",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PreviewResult"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthenticated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResultEnvelope"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResultEnvelope"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Business conflict. SELL includes 4013 insufficient shares, 4014 non-positive proceeds.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResultEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/orders/sell": {
+      "post": {
+        "summary": "Submit a sell limit order",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ExpectedAccount"
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SellRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderResult"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "Idempotent replay",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderResult"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthenticated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResultEnvelope"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Business conflict. SELL includes 4013 insufficient shares, 4014 non-positive proceeds.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResultEnvelope"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResultEnvelope"
+                }
+              }
+            }
+          }
+        },
+        "description": "新建返回 201，原账户、方向、证券、价格、数量与原 UUID 重放返回 200 和当前订单。禁止跨方向复用。"
+      }
+    },
+    "/orders/{orderId}/cancel": {
+      "post": {
+        "summary": "Cancel current user's pending order (existing route extended for SELL)",
+        "parameters": [
+          {
+            "name": "orderId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[1-9][0-9]*$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Canceled or current terminal order",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderResult"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthenticated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResultEnvelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found or not owned",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResultEnvelope"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResultEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/orders/{orderId}": {
+      "get": {
+        "summary": "本人委托详情",
+        "parameters": [
+          {
+            "name": "orderId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[1-9][0-9]*$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Order",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderResult"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found or not owned",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResultEnvelope"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResultEnvelope"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthenticated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResultEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/orders": {
+      "get": {
+        "summary": "本人委托，按提交交易日闭区间筛选",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Page"
+          },
+          {
+            "$ref": "#/components/parameters/PageSize"
+          },
+          {
+            "in": "query",
+            "name": "side",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "BUY",
+                "SELL"
+              ]
+            }
+          },
+          {
+            "in": "query",
+            "name": "status",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "PENDING",
+                "FILLED",
+                "CANCELED",
+                "EXPIRED"
+              ]
+            }
+          },
+          {
+            "in": "query",
+            "name": "startDate",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "in": "query",
+            "name": "endDate",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Page",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderPageResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResultEnvelope"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthenticated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResultEnvelope"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "summary": "提交限价买入",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ExpectedAccount"
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BuyRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderResult"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "Idempotent replay",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderResult"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthenticated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResultEnvelope"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Business conflict. SELL includes 4013 insufficient shares, 4014 non-positive proceeds.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResultEnvelope"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResultEnvelope"
+                }
+              }
+            }
+          }
+        },
+        "description": "新建返回 201，原账户、方向、证券、价格、数量与原 UUID 重放返回 200 和当前订单。禁止跨方向复用。"
+      }
+    },
+    "/orders/preview": {
+      "post": {
+        "summary": "预估买入，不冻结资金",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BuyRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Estimate",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BuyPreviewResult"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthenticated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResultEnvelope"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResultEnvelope"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Business conflict. SELL includes 4013 insufficient shares, 4014 non-positive proceeds.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResultEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "jwtCookie": {
+        "type": "apiKey",
+        "in": "cookie",
+        "name": "TRADESIM_ACCESS_TOKEN"
+      }
+    },
+    "parameters": {
+      "Page": {
+        "name": "page",
+        "in": "query",
+        "schema": {
+          "type": "integer",
+          "minimum": 1,
+          "default": 1
+        }
+      },
+      "PageSize": {
+        "name": "pageSize",
+        "in": "query",
+        "schema": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100,
+          "default": 20
+        }
+      },
+      "SecurityIdPath": {
+        "name": "securityId",
+        "in": "path",
+        "required": true,
+        "schema": {
+          "type": "string",
+          "pattern": "^[1-9][0-9]*$"
+        }
+      },
+      "ExpectedAccount": {
+        "name": "X-Expected-Account-Id",
+        "in": "header",
+        "required": true,
+        "schema": {
+          "type": "string",
+          "pattern": "^[1-9][0-9]*$"
+        }
+      },
+      "IdempotencyKey": {
+        "name": "Idempotency-Key",
+        "in": "header",
+        "required": true,
+        "schema": {
+          "type": "string",
+          "format": "uuid",
+          "pattern": "^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$"
+        }
+      }
+    },
+    "schemas": {
+      "ResultEnvelope": {
+        "type": "object",
+        "required": [
+          "code",
+          "message",
+          "data"
+        ],
+        "properties": {
+          "code": {
+            "type": "integer"
+          },
+          "message": {
+            "type": "string"
+          },
+          "data": {}
+        }
+      },
+      "SellRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "securityId",
+          "orderPrice",
+          "orderQuantity"
+        ],
+        "properties": {
+          "securityId": {
+            "type": "string",
+            "pattern": "^[1-9][0-9]*$"
+          },
+          "orderPrice": {
+            "type": "string",
+            "pattern": "^(0|[1-9][0-9]{0,6})(\\.[0-9]{1,2})?$",
+            "description": "0.01–9997000.89"
+          },
+          "orderQuantity": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1000000,
+            "description": "须符合板块规则。低于起点仅允许全部持仓均可卖时一次清仓，净收入须为正。"
+          }
+        },
+        "examples": [
+          {
+            "securityId": "2",
+            "orderPrice": "5.01",
+            "orderQuantity": 1
+          }
+        ]
+      },
+      "Position": {
+        "type": "object",
+        "required": [
+          "positionId",
+          "securityId",
+          "totalQuantity",
+          "availableQuantity",
+          "frozenQuantity",
+          "t1LockedQuantity",
+          "costAmount"
+        ],
+        "properties": {
+          "positionId": {
+            "type": "string"
+          },
+          "securityId": {
+            "type": "string"
+          },
+          "securityCode": {
+            "type": "string"
+          },
+          "securityName": {
+            "type": "string"
+          },
+          "totalQuantity": {
+            "type": "string",
+            "pattern": "^[0-9]+$"
+          },
+          "availableQuantity": {
+            "type": "string",
+            "pattern": "^[0-9]+$"
+          },
+          "frozenQuantity": {
+            "type": "string",
+            "pattern": "^[0-9]+$"
+          },
+          "t1LockedQuantity": {
+            "type": "string",
+            "pattern": "^[0-9]+$"
+          },
+          "costAmount": {
+            "type": "string"
+          },
+          "averageCost": {
+            "type": "string"
+          },
+          "updateTime": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "examples": [
+          {
+            "positionId": "1",
+            "securityId": "2",
+            "securityCode": "600000",
+            "securityName": "模拟证券",
+            "totalQuantity": "100",
+            "availableQuantity": "0",
+            "frozenQuantity": "0",
+            "t1LockedQuantity": "100",
+            "costAmount": "905.0000",
+            "averageCost": "9.0500",
+            "updateTime": "2026-12-11T15:05:00+08:00"
+          }
+        ]
+      },
+      "Execution": {
+        "type": "object",
+        "required": [
+          "executionId",
+          "orderId",
+          "securityId",
+          "side",
+          "quantity",
+          "price",
+          "amount",
+          "commission",
+          "marketTradeDate",
+          "confirmedAt"
+        ],
+        "properties": {
+          "executionId": {
+            "type": "string"
+          },
+          "orderId": {
+            "type": "string"
+          },
+          "securityId": {
+            "type": "string"
+          },
+          "side": {
+            "type": "string",
+            "enum": [
+              "BUY",
+              "SELL"
+            ]
+          },
+          "quantity": {
+            "type": "integer"
+          },
+          "price": {
+            "type": "string"
+          },
+          "amount": {
+            "type": "string"
+          },
+          "commission": {
+            "type": "string"
+          },
+          "marketTradeDate": {
+            "type": "string",
+            "format": "date"
+          },
+          "confirmedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "securityCode": {
+            "type": "string"
+          },
+          "securityName": {
+            "type": "string"
+          },
+          "orderPrice": {
+            "type": "string"
+          },
+          "tradeDate": {
+            "type": "string",
+            "format": "date"
+          },
+          "targetTradeDate": {
+            "type": "string",
+            "format": "date"
+          }
+        },
+        "examples": [
+          {
+            "executionId": "1",
+            "orderId": "3",
+            "securityId": "2",
+            "securityCode": "600000",
+            "securityName": "模拟证券",
+            "side": "BUY",
+            "quantity": 100,
+            "price": "9.0000",
+            "amount": "900.00",
+            "commission": "5.00",
+            "marketTradeDate": "2026-12-11",
+            "confirmedAt": "2026-12-11T15:05:00+08:00",
+            "orderPrice": "10.00",
+            "tradeDate": "2026-12-09",
+            "targetTradeDate": "2026-12-11"
+          }
+        ]
+      },
+      "Page": {
+        "type": "object",
+        "required": [
+          "total",
+          "page",
+          "pageSize",
+          "records"
+        ],
+        "properties": {
+          "total": {
+            "type": "integer"
+          },
+          "page": {
+            "type": "integer"
+          },
+          "pageSize": {
+            "type": "integer"
+          },
+          "records": {
+            "type": "array",
+            "items": {}
+          }
+        },
+        "additionalProperties": false
+      },
+      "PositionPageResult": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/ResultEnvelope"
+          },
+          {
+            "properties": {
+              "data": {
+                "$ref": "#/components/schemas/Page",
+                "properties": {
+                  "records": {
+                    "type": "array",
+                    "items": {
+                      "$ref": "#/components/schemas/Position"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      "PositionResult": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/ResultEnvelope"
+          },
+          {
+            "properties": {
+              "data": {
+                "$ref": "#/components/schemas/Position"
+              }
+            }
+          }
+        ]
+      },
+      "TradePageResult": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/ResultEnvelope"
+          },
+          {
+            "properties": {
+              "data": {
+                "$ref": "#/components/schemas/Page",
+                "properties": {
+                  "records": {
+                    "type": "array",
+                    "items": {
+                      "$ref": "#/components/schemas/Execution"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      "PreviewResult": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/ResultEnvelope"
+          },
+          {
+            "type": "object",
+            "properties": {
+              "data": {
+                "type": "object",
+                "properties": {
+                  "securityId": {
+                    "type": "string"
+                  },
+                  "securityCode": {
+                    "type": "string"
+                  },
+                  "securityName": {
+                    "type": "string"
+                  },
+                  "orderPrice": {
+                    "type": "string"
+                  },
+                  "orderQuantity": {
+                    "type": "integer"
+                  },
+                  "totalQuantity": {
+                    "type": "string"
+                  },
+                  "availableQuantity": {
+                    "type": "string"
+                  },
+                  "frozenQuantity": {
+                    "type": "string"
+                  },
+                  "t1LockedQuantity": {
+                    "type": "string"
+                  },
+                  "estimatedFrozenQuantity": {
+                    "type": "integer"
+                  },
+                  "orderAmount": {
+                    "type": "string"
+                  },
+                  "estimatedCommission": {
+                    "type": "string"
+                  },
+                  "estimatedNetProceeds": {
+                    "type": "string"
+                  },
+                  "targetTradeDate": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "canSubmit": {
+                    "type": "boolean"
+                  },
+                  "reasonCode": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ]
+                  },
+                  "reasonMessage": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                },
+                "examples": [
+                  {
+                    "securityId": "2",
+                    "securityCode": "688976",
+                    "securityName": "模拟证券",
+                    "orderPrice": "5.01",
+                    "orderQuantity": 1,
+                    "totalQuantity": "1",
+                    "availableQuantity": "1",
+                    "frozenQuantity": "0",
+                    "t1LockedQuantity": "0",
+                    "estimatedFrozenQuantity": 1,
+                    "orderAmount": "5.01",
+                    "estimatedCommission": "5.00",
+                    "estimatedNetProceeds": "0.01",
+                    "targetTradeDate": "2026-12-25",
+                    "canSubmit": true,
+                    "reasonCode": null,
+                    "reasonMessage": null
+                  }
+                ]
+              }
+            }
+          }
+        ]
+      },
+      "BuyRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "securityId",
+          "orderPrice",
+          "orderQuantity"
+        ],
+        "properties": {
+          "securityId": {
+            "type": "string",
+            "pattern": "^[1-9][0-9]*$"
+          },
+          "orderPrice": {
+            "type": "string",
+            "pattern": "^(0|[1-9][0-9]{0,6})(\\.[0-9]{1,2})?$",
+            "description": "0.01–9997000.89"
+          },
+          "orderQuantity": {
+            "type": "integer",
+            "minimum": 100,
+            "maximum": 1000000
+          }
+        },
+        "examples": [
+          {
+            "securityId": "2",
+            "orderPrice": "5.01",
+            "orderQuantity": 100
+          }
+        ]
+      },
+      "Order": {
+        "type": "object",
+        "properties": {
+          "orderId": {
+            "type": "string"
+          },
+          "accountId": {
+            "type": "string"
+          },
+          "securityId": {
+            "type": "string"
+          },
+          "side": {
+            "type": "string",
+            "enum": [
+              "BUY",
+              "SELL"
+            ]
+          },
+          "orderType": {
+            "type": "string"
+          },
+          "orderPrice": {
+            "type": "string"
+          },
+          "orderQuantity": {
+            "type": "integer"
+          },
+          "orderAmount": {
+            "type": "string"
+          },
+          "estimatedFee": {
+            "type": "string"
+          },
+          "frozenAmount": {
+            "type": "string",
+            "description": "初始资金冻结快照。SELL 固定 0.00，冻结股数取 orderQuantity。"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "PENDING",
+              "CANCELED",
+              "EXPIRED",
+              "FILLED"
+            ]
+          },
+          "requestId": {
+            "type": "string"
+          },
+          "tradeDate": {
+            "type": "string"
+          },
+          "targetTradeDate": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "expireTime": {
+            "type": "string"
+          },
+          "createTime": {
+            "type": "string"
+          },
+          "updateTime": {
+            "type": "string"
+          },
+          "closeTime": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "serverTime": {
+            "type": "string"
+          },
+          "expiryPending": {
+            "type": "boolean",
+            "description": "截止仍待处理，保留冻结。仅 canCancel 为真时允许申请撤销。"
+          },
+          "canCancel": {
+            "type": "boolean"
+          }
+        }
+      },
+      "OrderResult": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/ResultEnvelope"
+          },
+          {
+            "type": "object",
+            "properties": {
+              "data": {
+                "$ref": "#/components/schemas/Order"
+              }
+            }
+          }
+        ]
+      },
+      "OrderPageResult": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/ResultEnvelope"
+          },
+          {
+            "type": "object",
+            "properties": {
+              "data": {
+                "type": "object",
+                "properties": {
+                  "total": {
+                    "type": "integer"
+                  },
+                  "page": {
+                    "type": "integer"
+                  },
+                  "pageSize": {
+                    "type": "integer"
+                  },
+                  "records": {
+                    "type": "array",
+                    "items": {
+                      "$ref": "#/components/schemas/Order"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      "BuyPreviewResult": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/ResultEnvelope"
+          },
+          {
+            "type": "object",
+            "properties": {
+              "data": {
+                "type": "object",
+                "properties": {
+                  "orderAmount": {
+                    "type": "string"
+                  },
+                  "estimatedFee": {
+                    "type": "string"
+                  },
+                  "frozenAmount": {
+                    "type": "string"
+                  },
+                  "availableBalance": {
+                    "type": "string"
+                  },
+                  "canSubmit": {
+                    "type": "boolean"
+                  },
+                  "reasonCode": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ]
+                  },
+                  "reasonMessage": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "serverTime": {
+                    "type": "string"
+                  },
+                  "targetTradeDate": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                },
+                "examples": [
+                  {
+                    "orderAmount": "1000.00",
+                    "estimatedFee": "5.00",
+                    "frozenAmount": "1005.00",
+                    "availableBalance": "1000000.00",
+                    "canSubmit": true,
+                    "reasonCode": null,
+                    "reasonMessage": null,
+                    "serverTime": "2026-12-09T10:00:00+08:00",
+                    "targetTradeDate": "2026-12-11"
+                  }
+                ]
+              }
+            }
+          }
+        ]
+      }
+    }
+  }
+}

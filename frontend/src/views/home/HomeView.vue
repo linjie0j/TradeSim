@@ -71,7 +71,7 @@ const actions = {
     <section class="surface account-panel">
       <h2>模拟证券账户与资金</h2>
       <p>
-        <RouterLink to="/trade">模拟买入</RouterLink>
+        <RouterLink to="/trade">模拟交易</RouterLink>
         <RouterLink class="account-link" to="/orders">查询委托</RouterLink>
         <span v-if="balances" class="muted"> · 冻结 {{ formatMoney(balances.frozenBalance) }} 元</span>
       </p>

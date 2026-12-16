@@ -45,6 +45,22 @@ public interface MarketTradeCalendarMapper {
     List<LocalDate> findRecentTradingDates(@Param("marketCode") String marketCode,
                                            @Param("through") LocalDate through, @Param("limit") int limit);
 
+    String NEXT = "SELECT calendar_date FROM market_trade_calendar WHERE market_code='CN_A' "
+            + "AND calendar_date>#{date} AND is_trading_day=1 ORDER BY calendar_date LIMIT 1";
+
+    @Select("""
+        SELECT COUNT(*)=DATEDIFF(#{end},#{start}) FROM market_trade_calendar
+        WHERE market_code='CN_A' AND calendar_date>#{start} AND calendar_date<=#{end}
+        """)
+    boolean complete(@Param("start") LocalDate start, @Param("end") LocalDate end);
+
+    @Select(NEXT)
+    LocalDate nextDay(LocalDate date);
+
+    @Select(NEXT + " FOR SHARE")
+    @Options(useCache=false, flushCache=Options.FlushCachePolicy.TRUE)
+    LocalDate shareNextDay(LocalDate date);
+
     /** Returns MySQL affected rows. */
     @Insert("""
         INSERT INTO market_trade_calendar (market_code, calendar_date, is_trading_day, data_source)

@@ -61,8 +61,11 @@ public enum ErrorCode {
     ORDER_NOT_FOUND(4007, 404, "委托不存在"),
     ORDER_STATE_CONFLICT(4008, 409, "委托状态冲突"),
     ORDER_KEY_CONFLICT(4009, 409, "委托幂等请求内容不一致"),
+    ACCOUNT_HAS_POSITION(2009, 409, "账户持有证券，无法销户"),
     PENDING_ORDERS(4010, 409, "存在未完成委托，无法销户"),
     RESERVE_LIMIT(4011, 400, "委托冻结金额超过上限"),
+    INSUFFICIENT_SHARES(4013, 409, "可卖股份不足"),
+    NON_POSITIVE_PROCEEDS(4014, 409, "卖出净收入必须大于零"),
     ORDER_ACCOUNT_CHANGED(4012, 409, "当前证券账户与提交时不一致"),
 
     USERNAME_ALREADY_EXISTS(1003, 409, "用户名已存在"),

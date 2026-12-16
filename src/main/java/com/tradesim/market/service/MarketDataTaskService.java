@@ -67,8 +67,9 @@ public class MarketDataTaskService {
             throw new IllegalArgumentException("日期范围日线只接受 MANUAL 或 INITIAL");
         }
         var lastCompleted = completedThrough(LocalDateTime.now(MARKET_ZONE));
-        return locked(Task.DAILY_BAR, trigger, () -> run(Task.DAILY_BAR, trigger, start, end, units -> {
-            var through = end.isAfter(lastCompleted) ? lastCompleted : end;
+        var through = end.isAfter(lastCompleted) ? lastCompleted : end;
+        var coveredEnd = start.isAfter(through) ? end : through;
+        return locked(Task.DAILY_BAR, trigger, () -> run(Task.DAILY_BAR, trigger, start, coveredEnd, units -> {
             if (!start.isAfter(through)) {
                 runDays(calendar.findTradingDays(MARKET_CODE, start, through).stream()
                         .map(day -> day.getCalendarDate()).toList(), units);
@@ -96,11 +97,25 @@ public class MarketDataTaskService {
                     throw error;
                 });
             }
-            return run(Task.DAILY_BAR, Trigger.SCHEDULED, null, null, units -> {
+            // Keep the original batch counters. Only per-day logs authorize matching.
+            return run(Task.DAILY_BAR, Trigger.SCHEDULED, null, null, batch -> {
                 var dates = calendar.findRecentTradingDates(MARKET_CODE, today, lookback).stream()
                         .filter(date -> date.equals(today) || !bars.existsOnDate(date))
                         .sorted().toList();
-                runDays(dates, units);
+                for (var date : dates) {
+                    int previous = batch.size();
+                    var result = run(Task.DAILY_BAR, Trigger.SCHEDULED, date, date, units -> {
+                        var unit = sync.syncDaily(date);
+                        units.add(unit);
+                        batch.add(unit);
+                    });
+                    if (batch.size() == previous || !result.logFinalized()) {
+                        throw new IllegalStateException("单日日线同步或日志写入失败");
+                    }
+                    var failure = batch.get(previous).failureStage();
+                    if (failure == DATABASE_UNAVAILABLE || failure == INTERRUPTED
+                            || Thread.currentThread().isInterrupted()) break;
+                }
             });
         });
     }

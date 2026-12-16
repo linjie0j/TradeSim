@@ -7,6 +7,10 @@ import java.time.Clock;
 import java.time.LocalDateTime;
 
 public record OrderTime(Clock clock) {
+    public static LocalDateTime close(java.time.LocalDate day) {
+        return day.atTime(15, 0);
+    }
+
     public LocalDateTime now() {
         return LocalDateTime.ofInstant(clock.instant(), OrderRules.ZONE).withNano(0);
     }

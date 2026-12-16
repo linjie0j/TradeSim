@@ -19,7 +19,9 @@ public class TradeOrder {
     private BigDecimal frozenAmount;
     private String status;
     private String requestId;
+    private String side;
     private LocalDate tradeDate;
+    private LocalDate targetTradeDate;
     private LocalDateTime expireTime;
     private LocalDateTime createTime;
     private LocalDateTime updateTime;

@@ -37,6 +37,8 @@ public class FundFlow {
     // 业务幂等键
     private String requestId;
     private Long orderId;
+    private Long executionId;
+    private BigDecimal settlementAmount = BigDecimal.ZERO;
     private BigDecimal frozenBefore;
     private BigDecimal frozenAfter;
 

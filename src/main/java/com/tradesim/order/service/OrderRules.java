@@ -18,25 +18,33 @@ public final class OrderRules {
     private static final Pattern PRICE = Pattern.compile("(0|[1-9][0-9]{0,6})([.][0-9]{1,2})?");
     private static final Pattern UUID = Pattern.compile("[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}");
 
-    public record Input(long securityId, BigDecimal price, int quantity) {
+    public record Input(long securityId, BigDecimal price, int quantity, boolean sell) {
+        public Input(long securityId, BigDecimal price, int quantity) {
+            this(securityId,price,quantity,false);
+        }
+        public String side() { return sell ? "SELL" : "BUY"; }
         public Input {
             check(securityId > 0, INVALID_SECURITY_ID);
             check(price != null && price.scale() >= 0 && price.scale() <= 2 && price.signum() > 0
                     && price.compareTo(new BigDecimal("9997000.89")) <= 0, INVALID_ORDER_PRICE);
             price = price.setScale(2);
-            check(quantity >= 100 && quantity <= 1_000_000, INVALID_ORDER_QUANTITY);
+            check(quantity >= (sell ? 1 : 100) && quantity <= 1_000_000, INVALID_ORDER_QUANTITY);
         }
 
         public boolean matches(TradeOrder row) {
-            return row.getSecurityId() == securityId && row.getOrderPrice().compareTo(price) == 0
+            return side().equals(row.getSide()) && row.getSecurityId() == securityId && row.getOrderPrice().compareTo(price) == 0
                     && row.getOrderQuantity() == quantity;
         }
     }
 
     public static Input input(String security, String price, int quantity) {
+        return input(security,price,quantity,false);
+    }
+
+    public static Input input(String security, String price, int quantity, boolean sell) {
         long id = id(security, INVALID_SECURITY_ID);
         check(price != null && PRICE.matcher(price).matches(), INVALID_ORDER_PRICE);
-        return new Input(id, new BigDecimal(price), quantity);
+        return new Input(id, new BigDecimal(price), quantity,sell);
     }
 
     public static long id(String value, ErrorCode error) {
@@ -55,6 +63,11 @@ public final class OrderRules {
     public record Quote(BigDecimal amount, BigDecimal fee, BigDecimal reserve) {}
 
     public static Quote calculate(Input input, Security stock) {
+        check(!input.sell(), VALIDATION_FAILED);
+        return calculate(input,stock,null);
+    }
+
+    static Quote calculate(Input input, Security stock, com.tradesim.position.entity.TradePosition position) {
         check(stock != null, SECURITY_NOT_FOUND);
         int q = input.quantity();
         boolean legal = switch (stock.getExchange() + "/" + stock.getBoard()) {
@@ -63,13 +76,22 @@ public final class OrderRules {
             case "SSE/STAR" -> q >= 200 && q <= 100_000;
             default -> throw new BusinessException(ORDER_INELIGIBLE);
         };
-        check(legal, INVALID_ORDER_QUANTITY);
+        int minimum = "STAR".equals(stock.getBoard()) ? 200 : 100;
+        boolean oddLot = input.sell() && q < minimum && position != null
+                && position.getTotalQuantity()==q && position.getAvailableQuantity()==q
+                && position.getFrozenQuantity()==0 && position.getT1LockedQuantity()==0;
+        check(legal || oddLot, INVALID_ORDER_QUANTITY);
         BigDecimal amount = input.price().multiply(BigDecimal.valueOf(q));
-        BigDecimal fee = amount.multiply(new BigDecimal("0.0003"))
-                .max(new BigDecimal("5.00")).setScale(2, RoundingMode.UP);
+        BigDecimal fee = commission(amount);
+        if (input.sell()) return new Quote(amount,fee,new BigDecimal("0.00"));
         BigDecimal total = amount.add(fee);
         check(total.compareTo(new BigDecimal("1000000000.00")) <= 0, RESERVE_LIMIT);
         return new Quote(amount, fee, total);
+    }
+
+    static BigDecimal commission(BigDecimal amount) {
+        return amount.multiply(new BigDecimal("0.0003"))
+                .max(new BigDecimal("5.00")).setScale(2, RoundingMode.UP);
     }
 
     static ErrorCode reason(Security stock, MarketTradeCalendar day, LocalDateTime now,

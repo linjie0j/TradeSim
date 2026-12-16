@@ -15,7 +15,25 @@ public final class TestDatabaseGuard
 
     private static final Logger LOG = LoggerFactory.getLogger(TestDatabaseGuard.class);
     private static final String TEST_DATABASE = "trade_sim_test";
-    private static final String TEST_JDBC_URL = "jdbc:mysql://127.0.0.1:3306/" + TEST_DATABASE;
+    private static final String TEST_JDBC_URL_PREFIX = "jdbc:mysql://127.0.0.1:";
+
+    public static String expectedTestJdbcUrl() {
+        return urlFor(System.getenv().getOrDefault("TRADESIM_TEST_DB_PORT", "3306"));
+    }
+
+    static String urlFor(String port) {
+        if (!port.equals("3306") && !port.equals("11972")) {
+            throw new IllegalStateException("数据库测试端口必须为3306或隔离MySQL 8.0.46端口11972");
+        }
+        return TEST_JDBC_URL_PREFIX + port + "/" + TEST_DATABASE;
+    }
+
+    static void verifyServer(String expected, String database, int port, String version) {
+        if (!TEST_DATABASE.equals(database) || !urlFor(Integer.toString(port)).equals(expected)
+                || (port == 11972 && !"8.0.46".equals(version))) {
+            throw new IllegalStateException("Unexpected test database server");
+        }
+    }
 
     @Override
     public void initialize(ConfigurableApplicationContext context) {
@@ -32,16 +50,17 @@ public final class TestDatabaseGuard
 
     private void verifyTestDatabase(DataSource dataSource) {
         if (!(dataSource instanceof HikariDataSource hikari)
-                || !TEST_JDBC_URL.equals(hikari.getJdbcUrl())) {
+                || !expectedTestJdbcUrl().equals(hikari.getJdbcUrl())) {
             throw new IllegalStateException("数据库测试仅允许使用本机 trade_sim_test 的 Hikari 数据源");
         }
 
         try (var connection = dataSource.getConnection();
              var statement = connection.createStatement();
-             var result = statement.executeQuery("SELECT DATABASE()")) {
+             var result = statement.executeQuery("SELECT DATABASE(), @@port, VERSION()")) {
             if (!result.next() || !TEST_DATABASE.equals(result.getString(1))) {
                 throw new IllegalStateException("数据库测试的连接未选中 trade_sim_test");
             }
+            verifyServer(hikari.getJdbcUrl(), result.getString(1), result.getInt(2), result.getString(3));
         } catch (SQLException exception) {
             throw new IllegalStateException("无法确认 trade_sim_test 的数据库连接", exception);
         }

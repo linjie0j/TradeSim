@@ -21,3 +21,8 @@
 # Windows scripts
 *.cmd text eol=crlf
 *.bat text eol=crlf
+
+# Preserve the approved migration artifacts byte-for-byte, including CRLF.
+# The approved trading.sql ends with an empty line. Preserve its checksum.
+/sql/v0.9.0-trading.sql -text !eol whitespace=blank-at-eol,-blank-at-eof,space-before-tab,cr-at-eol
+/sql/v0.9.0-sell-constraints.sql -text !eol whitespace=blank-at-eol,blank-at-eof,space-before-tab,cr-at-eol

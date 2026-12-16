@@ -15,12 +15,18 @@ export function readOrder(userId, accountId) {
     if (raw === null) return null
     const op = JSON.parse(raw)
     const input = op.input
-    if (op.version !== 1 || op.userId !== userId || op.accountId !== accountId
+    const legacy = op.version === 1 && !Object.hasOwn(op, 'side')
+    if (legacy) op.side = 'BUY'
+    if ((!legacy && op.version !== 2) || Object.keys(op).length !== 7
+      || !['BUY', 'SELL'].includes(op.side) || typeof op.createdAt !== 'string'
+      || new Date(op.createdAt).toISOString() !== op.createdAt
+      || op.userId !== userId || op.accountId !== accountId
       || typeof op.key !== 'string' || !/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(op.key)
       || !isStringId(input.securityId) || Object.keys(input).length !== 3
       || !input.orderPrice || normalizeTransferAmount(input.orderPrice) !== input.orderPrice
-      || !Number.isInteger(input.orderQuantity) || input.orderQuantity < 100 || input.orderQuantity > 1000000
-      || !Number.isFinite(Date.parse(op.createdAt))) throw new Error()
+      || !Number.isInteger(input.orderQuantity) || input.orderQuantity < (op.side === 'SELL' ? 1 : 100) || input.orderQuantity > 1000000
+      || BigInt(input.orderPrice.replace('.', '')) > 999700089n
+      || [input.securityId, userId, accountId].some(id => BigInt(id) > 9223372036854775807n)) throw new Error()
     return op
   } catch { throw new Error(storageError) }
 }
@@ -32,9 +38,10 @@ export function lockOrder(userId, accountId) {
   return () => slots.delete(name)
 }
 
-export function saveOrder(userId, accountId, input) {
+export function saveOrder(userId, accountId, input, side = 'BUY') {
+  if (!['BUY', 'SELL'].includes(side)) throw new Error(storageError)
   if (readOrder(userId, accountId)) throw new Error('请先核对原委托。')
-  const op = { userId, accountId, version: 1, input: { ...input }, key: crypto.randomUUID(), createdAt: new Date().toISOString() }
+  const op = { userId, accountId, version: 2, side, input: { ...input }, key: crypto.randomUUID(), createdAt: new Date().toISOString() }
   try {
     sessionStorage.setItem(slot(userId, accountId), JSON.stringify(op))
     if (!sameOrder(op)) throw new Error()

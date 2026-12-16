@@ -32,7 +32,7 @@ public interface FundFlowMapper {
             amount,
             balance_before,
             balance_after,
-            order_id, frozen_before, frozen_after,
+            order_id, execution_id, settlement_amount, frozen_before, frozen_after,
             request_id
         )
         VALUES
@@ -42,7 +42,7 @@ public interface FundFlowMapper {
             #{amount},
             #{balanceBefore},
             #{balanceAfter},
-            #{orderId,jdbcType=BIGINT}, #{frozenBefore}, #{frozenAfter},
+            #{orderId,jdbcType=BIGINT}, #{executionId,jdbcType=BIGINT}, #{settlementAmount}, #{frozenBefore}, #{frozenAfter},
             #{requestId}
         )
         """)
@@ -66,7 +66,7 @@ public interface FundFlowMapper {
             amount,
             balance_before,
             balance_after,
-            order_id, frozen_before, frozen_after,
+            order_id, execution_id, settlement_amount, frozen_before, frozen_after,
             request_id,
             create_time
         FROM fund_flow
@@ -98,7 +98,7 @@ public interface FundFlowMapper {
             amount,
             balance_before,
             balance_after,
-            order_id, frozen_before, frozen_after,
+            order_id, execution_id, settlement_amount, frozen_before, frozen_after,
             request_id,
             create_time
         FROM fund_flow
@@ -125,7 +125,7 @@ public interface FundFlowMapper {
             amount,
             balance_before,
             balance_after,
-            order_id, frozen_before, frozen_after,
+            order_id, execution_id, settlement_amount, frozen_before, frozen_after,
             request_id,
             create_time
         FROM fund_flow

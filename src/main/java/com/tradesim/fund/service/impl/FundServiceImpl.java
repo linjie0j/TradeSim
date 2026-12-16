@@ -604,6 +604,8 @@ public class FundServiceImpl implements FundService {
                 formatAmount(flow.getBalanceAfter()),
                 flow.getRequestId(),
                 flow.getOrderId() == null ? null : flow.getOrderId().toString(),
+                flow.getExecutionId() == null ? null : flow.getExecutionId().toString(),
+                flow.getExecutionId() == null ? null : formatAmount(flow.getSettlementAmount()),
                 formatAmount(flow.getFrozenBefore()),
                 formatAmount(flow.getFrozenAfter()),
                 createTime

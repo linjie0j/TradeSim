@@ -24,6 +24,21 @@ export function isFundFlow(value, accountId) {
       || !isApiTime(value.createTime) || value.createTime.length !== 25 || typeof value.amount !== 'string') return false
 
   if (!isFundBalance(value.frozenBefore) || !isFundBalance(value.frozenAfter)) return false
+  if (value.flowType === 'SELL_SETTLEMENT') {
+    return isStringId(value.orderId) && isStringId(value.executionId) && value.requestId === 'SS:' + value.executionId
+      && isFundBalance(value.amount) && value.amount === value.settlementAmount && moneyToCents(value.amount) > 0n
+      && value.frozenBefore === value.frozenAfter
+      && moneyToCents(value.balanceBefore) + moneyToCents(value.amount) === moneyToCents(value.balanceAfter)
+      && moneyToCents(value.balanceAfter) + moneyToCents(value.frozenAfter) <= MAX_FUND_CENTS
+  }
+  if (value.flowType === 'BUY_SETTLEMENT') {
+    return isStringId(value.orderId) && isStringId(value.executionId) && value.requestId === 'BS:' + value.executionId
+      && value.amount === '0.00' && value.balanceBefore === value.balanceAfter
+      && isFundBalance(value.settlementAmount) && moneyToCents(value.settlementAmount) > 0n
+      && moneyToCents(value.frozenBefore) - moneyToCents(value.frozenAfter) === moneyToCents(value.settlementAmount)
+      && moneyToCents(value.balanceBefore) + moneyToCents(value.frozenBefore) <= MAX_FUND_CENTS
+  }
+  if (value.executionId != null || (value.settlementAmount != null && value.settlementAmount !== '0.00')) return false
   const freeze = value.flowType === 'ORDER_FREEZE'
   const reserve = freeze || value.flowType === 'ORDER_UNFREEZE'
   const negative = freeze || value.flowType === 'WITHDRAW'

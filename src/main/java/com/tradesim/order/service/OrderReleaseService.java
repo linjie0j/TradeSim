@@ -20,6 +20,7 @@ public class OrderReleaseService {
     private final FundAccountMapper funds;
     private final TradeOrderMapper orders;
     private final FundLedgerService ledger;
+    private final com.tradesim.position.mapper.PositionT1ReleaseMapper positions;
     private final OrderTime time;
 
     @Transactional(isolation=Isolation.READ_COMMITTED, rollbackFor=Exception.class)
@@ -27,30 +28,25 @@ public class OrderReleaseService {
         check(user > 0, TOKEN_INVALID);
         var owner = accounts.findByUserIdForUpdate(user);
         check(owner != null, ACCOUNT_NOT_FOUND);
-        return release(owner.getId(), id, false);
-    }
-
-    @Transactional(propagation=Propagation.REQUIRES_NEW, isolation=Isolation.READ_COMMITTED,
-            rollbackFor=Exception.class, timeout=5)
-    public void expire(long account, long id) {
-        if (accounts.lockById(account) != null) release(account, id, true);
-    }
-
-    private Order release(long account, long id, boolean task) {
+        long account = owner.getId();
         var fund = funds.findByAccountIdForUpdate(account);
+        var candidate=orders.find(account,id);
+        if (candidate!=null && "SELL".equals(candidate.getSide()))
+            positions.lockPosition(account,candidate.getSecurityId());
         var row = orders.lock(account, id);
         check(row != null && row.getAccountId() == account, ORDER_NOT_FOUND);
         var now = time.now();
         boolean due = !now.isBefore(row.getExpireTime());
-        if (!"PENDING".equals(row.getStatus()) || (task && !due)) return view(row, now);
+        if (!"PENDING".equals(row.getStatus()) || due) return view(row, now);
         check(fund != null, INTERNAL_SERVER_ERROR);
-        String terminal = due ? "EXPIRED" : "CANCELED";
+        String terminal = "CANCELED";
         if (orders.close(account, id, terminal, now) != 1) {
             var actual = orders.lock(account, id);
             check(actual != null && !"PENDING".equals(actual.getStatus()), ORDER_STATE_CONFLICT);
             return view(actual, now);
         }
-        ledger.release(fund, id, row.getFrozenAmount());
+        if ("SELL".equals(row.getSide())) check(orders.releaseShares(row)==1,INTERNAL_SERVER_ERROR);
+        else ledger.release(fund, id, row.getFrozenAmount());
         row.setStatus(terminal);
         row.setUpdateTime(now);
         row.setCloseTime(now);

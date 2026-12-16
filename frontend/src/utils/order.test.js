@@ -32,7 +32,20 @@ test('服务端时间与待到期标志一致，错误回执不得确认', () =>
   }
   const due = { ...order, serverTime: order.expireTime, expiryPending: true, canCancel: false }
   assert.ok(validOrder(due))
-  assert.equal(orderLabel(due), '已到期，等待解冻')
+  assert.equal(orderLabel(due), '已截止，等待行情确认')
+})
+
+test('已成交回执及从冻结余额结算的流水', () => {
+  const filled = { ...order, closeTime: order.expireTime, status: 'FILLED', canCancel: false, serverTime: order.expireTime }
+  assert.ok(validOrder(filled))
+  assert.equal(orderLabel(filled), '已成交')
+  const flow = { accountId: '22', orderId: '101', flowId: '3', executionId: '8', createTime: t, amount: '0.00',
+    balanceBefore: '4.00', balanceAfter: '4.00', frozenBefore: '10.00', frozenAfter: '1.00',
+    flowType: 'BUY_SETTLEMENT', requestId: 'BS:8', settlementAmount: '9.00' }
+  assert.ok(isFundFlow(flow, '22'))
+  for (const bad of [{ executionId: null }, { amount: '-9.00' }, { frozenAfter: '0.00' }, { settlementAmount: '0.00' }]) {
+    assert.equal(isFundFlow({ ...flow, ...bad }, '22'), false)
+  }
 })
 
 test('刷新保留原键，切换用户隔离记录，旧响应不能清除新记录', () => {
@@ -66,4 +79,16 @@ test('校验两类内部流水及普通流水冻结快照', () => {
   assert.equal(isFundFlow({ ...flow, frozenBefore: '1.00' }, '22'), false)
   assert.ok(isFundFlow({ ...flow, flowType: 'WITHDRAW', orderId: null,
     requestId: randomUUID(), frozenBefore: '6.00' }, '22'))
+})
+
+test('卖单不可确认买入请求，卖出入账不改变冻结资金', () => {
+  const sell = { ...order, side: 'SELL', frozenAmount: '0.00' }
+  assert.ok(validOrder(sell))
+  assert.equal(matchesOrder(sell, op), false)
+  assert.equal(validOrder({ ...sell, frozenAmount: '1.00' }), false)
+  const flow = { accountId: '22', orderId: '101', flowId: '1', createTime: t, amount: '0.01',
+    balanceBefore: '10.00', balanceAfter: '10.01', frozenBefore: '6.00', frozenAfter: '6.00',
+    flowType: 'SELL_SETTLEMENT', requestId: 'SS:2', executionId: '2', settlementAmount: '0.01' }
+  assert.ok(isFundFlow(flow, '22'))
+  assert.equal(isFundFlow({ ...flow, frozenAfter: '0.00' }, '22'), false)
 })

@@ -2,7 +2,7 @@ package com.tradesim.order.task;
 
 import com.tradesim.order.entity.TradeOrder;
 import com.tradesim.order.mapper.TradeOrderMapper;
-import com.tradesim.order.service.OrderReleaseService;
+import com.tradesim.order.service.BuyOrderMatchingService;
 import com.tradesim.order.service.OrderTime;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -25,7 +25,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 @ConditionalOnProperty(name="tradesim.orders.expiry-enabled", havingValue="true", matchIfMissing=true)
 public class OrderExpiryScheduler {
     private final TradeOrderMapper orders;
-    private final OrderReleaseService worker;
+    private final BuyOrderMatchingService worker;
     private final OrderTime time;
     private final AtomicBoolean busy = new AtomicBoolean();
     private LocalDateTime cutoff;
@@ -45,7 +45,7 @@ public class OrderExpiryScheduler {
                     cursor = row; // Advance even on a bad ledger. Resume the same sweep next minute.
                     seen++;
                     try {
-                        worker.expire(row.getAccountId(), row.getId());
+                        worker.matchCandidate(row);
                     } catch (RuntimeException e) {
                         if (++errors <= 5) log.warn("到期处理失败 order={} type={}", row.getId(), e.getClass().getSimpleName());
                     }

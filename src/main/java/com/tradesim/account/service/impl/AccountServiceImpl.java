@@ -299,6 +299,9 @@ public class AccountServiceImpl implements AccountService {
                         account.getId()
                 );
 
+        if (orders.lockHolding(account.getId()) != null || orders.pendingRelease(account.getId())) {
+            throw new BusinessException(ErrorCode.ACCOUNT_HAS_POSITION);
+        }
         if (orders.lockPending(account.getId()) != null) {
             throw new BusinessException(ErrorCode.PENDING_ORDERS);
         }

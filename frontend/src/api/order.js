@@ -1,7 +1,9 @@
 import request from '../utils/request'
 
-export const previewOrder = input => request.post('/orders/preview', input)
-export const submitOrder = operation => request.post('/orders', operation.input, {
+import { orderPath } from '../utils/orderContract'
+
+export const previewOrder = (input, side = 'BUY') => request.post(orderPath(side) + '/preview', input)
+export const submitOrder = operation => request.post(orderPath(operation.side), operation.input, {
   headers: {
     'Idempotency-Key': operation.key,
     'X-Expected-Account-Id': operation.accountId
