@@ -56,15 +56,17 @@ public interface BuyMatchingMapper {
         private BigDecimal fee;
         private long logId;
         private LocalDateTime confirmed;
+        private LocalDateTime accountingEventAt;
+        private BigDecimal allocatedSellCost;
         private LocalDate releaseDate;
         public BigDecimal getCost() { return amount.add(fee); }
     }
 
     @Insert("""
         INSERT INTO trade_execution(order_id,account_id,security_id,side,quantity,price,amount,commission,
-                                    market_trade_date,market_sync_log_id,confirmed_at)
+                                    market_trade_date,market_sync_log_id,confirmed_at,accounting_event_at,allocated_sell_cost)
         VALUES(#{order.id},#{order.accountId},#{order.securityId},#{order.side},#{order.orderQuantity},#{price},
-               #{amount},#{fee},#{order.targetTradeDate},#{logId},#{confirmed})
+               #{amount},#{fee},#{order.targetTradeDate},#{logId},#{confirmed},#{accountingEventAt},#{allocatedSellCost})
         """)
     @Options(useGeneratedKeys=true,keyProperty="id")
     int execute(Execution execution);

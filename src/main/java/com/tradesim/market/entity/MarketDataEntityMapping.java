@@ -30,6 +30,8 @@ public final class MarketDataEntityMapping {
         var source = value.source();
         var bar = new SecurityDailyBar();
         bar.setSecurityId(securityId);
+        if (!"3".equals(source.adjustflag())) throw new IllegalArgumentException("adjustflag 须为 3");
+        bar.setAdjustmentFlag(source.adjustflag());
         bar.setTradeDate(source.date());
         bar.setOpenPrice(source.open());
         bar.setHighPrice(source.high());

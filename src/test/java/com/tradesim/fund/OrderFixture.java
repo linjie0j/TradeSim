@@ -130,6 +130,7 @@ abstract class OrderFixture extends FundBatchTwoTestSupport {
         @Signature(type=StatementHandler.class, method="query",args={Statement.class, ResultHandler.class})
     })
     static class Probe implements Interceptor {
+        final AtomicReference<LocalDateTime> eventClock=new AtomicReference<>();
         final AtomicReference<AfterSql> http=new AtomicReference<>();
         final ThreadLocal<AfterSql> hook = new ThreadLocal<>();
         public Object intercept(Invocation call) throws Throwable {
@@ -137,6 +138,7 @@ abstract class OrderFixture extends FundBatchTwoTestSupport {
             var active=hook.get()!=null ? hook.get() : http.get();
             if (active!=null) {
                 var sql = ((StatementHandler)call.getTarget()).getBoundSql().getSql();
+                if(eventClock.get()!=null && sql.contains("UTC_TIMESTAMP(6)")) result=List.of(eventClock.get());
                 active.accept(sql.strip().replaceAll("\\s+"," ").toLowerCase(Locale.ROOT),
                         ((Statement)call.getArgs()[0]).getConnection());
             }

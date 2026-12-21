@@ -22,15 +22,24 @@ public final class TestDatabaseGuard
     }
 
     static String urlFor(String port) {
-        if (!port.equals("3306") && !port.equals("11972")) {
-            throw new IllegalStateException("数据库测试端口必须为3306或隔离MySQL 8.0.46端口11972");
+        if (!port.equals("3306") && !port.equals("11972") && !port.equals("11982") && !port.equals("11984")
+                && !port.equals("11986") && !port.equals("11987")) {
+            throw new IllegalStateException("数据库测试端口必须为3306或白名单隔离MySQL端口");
         }
         return TEST_JDBC_URL_PREFIX + port + "/" + TEST_DATABASE;
     }
 
     static void verifyServer(String expected, String database, int port, String version) {
+        verifyServer(expected, database, port, version, null, null);
+    }
+
+    static void verifyServer(String expected, String database, int port, String version,
+                             String serverUuid, String expectedServerUuid) {
         if (!TEST_DATABASE.equals(database) || !urlFor(Integer.toString(port)).equals(expected)
-                || (port == 11972 && !"8.0.46".equals(version))) {
+                || ((port == 11972 || port == 11982 || port == 11984 || port == 11986 || port == 11987)
+                && !"8.0.46".equals(version))
+                || ((port == 11986 || port == 11987) && (expectedServerUuid == null || expectedServerUuid.isBlank()
+                || !expectedServerUuid.equals(serverUuid)))) {
             throw new IllegalStateException("Unexpected test database server");
         }
     }
@@ -56,11 +65,12 @@ public final class TestDatabaseGuard
 
         try (var connection = dataSource.getConnection();
              var statement = connection.createStatement();
-             var result = statement.executeQuery("SELECT DATABASE(), @@port, VERSION()")) {
+             var result = statement.executeQuery("SELECT DATABASE(), @@port, VERSION(), @@server_uuid")) {
             if (!result.next() || !TEST_DATABASE.equals(result.getString(1))) {
                 throw new IllegalStateException("数据库测试的连接未选中 trade_sim_test");
             }
-            verifyServer(hikari.getJdbcUrl(), result.getString(1), result.getInt(2), result.getString(3));
+            verifyServer(hikari.getJdbcUrl(), result.getString(1), result.getInt(2), result.getString(3),
+                    result.getString(4), System.getenv("TRADESIM_TEST_DB_EXPECTED_UUID"));
         } catch (SQLException exception) {
             throw new IllegalStateException("无法确认 trade_sim_test 的数据库连接", exception);
         }
@@ -81,4 +91,5 @@ public final class TestDatabaseGuard
 
         LOG.info("隔离数据库已验证 {}", TEST_DATABASE);
     }
+
 }

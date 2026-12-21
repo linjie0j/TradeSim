@@ -6,6 +6,7 @@ public final class DailyBarValidator {
 
     /** 校验 V4.1 日线数值约束。证券是否属于支持范围由业务分类决定。 */
     public TradingValues normalize(DailyBarRecord record) {
+        if (!"3".equals(record.adjustflag())) throw new IllegalArgumentException("adjustflag 须为 3");
         BigDecimal open = price(record.open(), "open", false);
         BigDecimal high = price(record.high(), "high", false);
         BigDecimal low = price(record.low(), "low", false);

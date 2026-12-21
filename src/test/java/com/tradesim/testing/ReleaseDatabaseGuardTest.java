@@ -12,5 +12,16 @@ class ReleaseDatabaseGuardTest {
         assertThrows(IllegalStateException.class, () -> verifyServer(url, "trade_sim", 11972, "8.0.46"));
         assertThrows(IllegalStateException.class, () -> verifyServer(url, "trade_sim_test", 3306, "8.0.46"));
         assertThrows(IllegalStateException.class, () -> verifyServer(url, "trade_sim_test", 11972, "26.10.0"));
+        var cleanUrl = urlFor("11986");
+        String cleanUuid = "2348f8db-fd73-11f1-84c0-00ff2aee923e";
+        verifyServer(cleanUrl, "trade_sim_test", 11986, "8.0.46", cleanUuid, cleanUuid);
+        assertThrows(IllegalStateException.class,
+                () -> verifyServer(cleanUrl, "trade_sim_test", 11986, "8.0.46", cleanUuid, null));
+        assertThrows(IllegalStateException.class,
+                () -> verifyServer(cleanUrl, "trade_sim_test", 11986, "8.0.46", "unexpected", cleanUuid));
+        var cleanRerunUrl = urlFor("11987");
+        verifyServer(cleanRerunUrl, "trade_sim_test", 11987, "8.0.46", cleanUuid, cleanUuid);
+        assertThrows(IllegalStateException.class,
+                () -> verifyServer(cleanRerunUrl, "trade_sim_test", 11987, "8.0.46", cleanUuid, null));
     }
 }

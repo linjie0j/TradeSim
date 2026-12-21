@@ -66,6 +66,8 @@ class FundTransferServiceTest {
         } else {
             when(funds.withdraw(ACCOUNT, amount)).thenReturn(1);
         }
+        var instant=java.time.LocalDateTime.parse("2026-12-14T14:59:59.900000");
+        when(flows.eventTime()).thenReturn(instant);
         when(flows.insert(any(FundFlow.class))).thenAnswer(call -> {
             call.<FundFlow>getArgument(0).setId(FLOW);
             return 1;
@@ -85,7 +87,9 @@ class FundTransferServiceTest {
             order.verify(funds).withdraw(eq(ACCOUNT), amountCaptor.capture());
         }
         var flowCaptor = ArgumentCaptor.forClass(FundFlow.class);
+        order.verify(flows).eventTime();
         order.verify(flows).insert(flowCaptor.capture());
+        assertEquals(instant,flowCaptor.getValue().getAccountingEventAt());
         order.verify(flows).findById(ACCOUNT, FLOW);
         verifyNoMoreInteractions(accounts, funds, flows);
 

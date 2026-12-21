@@ -12,6 +12,7 @@ import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
+import java.time.LocalDateTime;
 
 /** Caller owns the trade account and fund row locks. Never commit a posting separately. */
 @Service
@@ -20,6 +21,8 @@ import java.math.BigDecimal;
 public class FundLedgerService {
     private final FundAccountMapper funds;
     private final FundFlowMapper flows;
+
+    public LocalDateTime eventTime() { return flows.eventTime(); }
 
     public void initialize(FundAccount account) {
         require(funds.insert(account) == 1);
@@ -37,14 +40,14 @@ public class FundLedgerService {
     }
 
     public void freeze(FundAccount account, long orderId, BigDecimal amount) {
-        reserve(account, orderId, amount, true);
+        reserve(account, orderId, amount, true, eventTime());
     }
 
     public void release(FundAccount account, long orderId, BigDecimal amount) {
-        reserve(account, orderId, amount, false);
+        reserve(account, orderId, amount, false, eventTime());
     }
 
-    public void settleSell(FundAccount account,long orderId,long executionId,BigDecimal net) {
+    public void settleSell(FundAccount account,long orderId,long executionId,BigDecimal net,LocalDateTime event) {
         require(orderId>0 && executionId>0 && net.signum()>0);
         var available=account.getAvailableBalance();
         var frozen=account.getFrozenBalance();
@@ -55,11 +58,11 @@ public class FundLedgerService {
         }
         require(funds.deposit(account.getAccountId(),net)==1);
         record(account.getAccountId(),"SELL_SETTLEMENT",net,available,frozen,frozen,
-                "SS:"+executionId,orderId,executionId,net);
+                "SS:"+executionId,orderId,executionId,net,event);
     }
 
     public void settleBuy(FundAccount account, long orderId, long executionId,
-                          BigDecimal reserve, BigDecimal cost) {
+                          BigDecimal reserve, BigDecimal cost, LocalDateTime event) {
         BigDecimal before = account.getFrozenBalance();
         BigDecimal refund = reserve.subtract(cost);
         require(orderId > 0 && executionId > 0 && cost.signum() > 0 && refund.signum() >= 0
@@ -67,33 +70,34 @@ public class FundLedgerService {
         require(funds.spendFrozen(account.getAccountId(), cost) == 1);
         BigDecimal remaining = before.subtract(cost);
         record(account.getAccountId(), "BUY_SETTLEMENT", BigDecimal.ZERO, account.getAvailableBalance(),
-                before, remaining, "BS:" + executionId, orderId, executionId, cost);
+                before, remaining, "BS:" + executionId, orderId, executionId, cost, event);
         if (refund.signum() > 0) {
             account.setFrozenBalance(remaining);
-            reserve(account, orderId, refund, false);
+            reserve(account, orderId, refund, false, event);
         }
     }
 
-    private void reserve(FundAccount account, long orderId, BigDecimal amount, boolean freeze) {
+    private void reserve(FundAccount account, long orderId, BigDecimal amount, boolean freeze, LocalDateTime event) {
         require(amount.signum() > 0 && orderId > 0);
         BigDecimal delta = freeze ? amount : amount.negate();
         BigDecimal frozen = account.getFrozenBalance();
         require(funds.moveReserve(account.getAccountId(), delta) == 1);
         record(account.getAccountId(), freeze ? "ORDER_FREEZE" : "ORDER_UNFREEZE",
                 delta.negate(), account.getAvailableBalance(), frozen, frozen.add(delta),
-                (freeze ? "OF:" : "OU:") + orderId, orderId);
+                (freeze ? "OF:" : "OU:") + orderId, orderId, null, BigDecimal.ZERO, event);
     }
 
     private FundFlow record(long accountId, String type, BigDecimal amount, BigDecimal available,
                             BigDecimal frozenBefore, BigDecimal frozenAfter, String key, Long orderId) {
         return record(accountId, type, amount, available, frozenBefore, frozenAfter, key, orderId,
-                null, BigDecimal.ZERO);
+                null, BigDecimal.ZERO, eventTime());
     }
 
     private FundFlow record(long accountId, String type, BigDecimal amount, BigDecimal available,
                             BigDecimal frozenBefore, BigDecimal frozenAfter, String key, Long orderId,
-                            Long executionId, BigDecimal settlement) {
+                            Long executionId, BigDecimal settlement, LocalDateTime event) {
         FundFlow flow = new FundFlow();
+        flow.setAccountingEventAt(event);
         flow.setExecutionId(executionId);
         flow.setSettlementAmount(settlement);
         flow.setAccountId(accountId);

@@ -18,6 +18,11 @@ import java.util.List;
  */
 @Mapper
 public interface FundFlowMapper {
+    // Separate statement after account locking, independent of connection time zone.
+    @Select("SELECT UTC_TIMESTAMP(6) + INTERVAL 8 HOUR")
+    @Options(useCache=false, flushCache=Options.FlushCachePolicy.TRUE)
+    java.time.LocalDateTime eventTime();
+
 
     /**
      * 写入资金变动流水。
@@ -33,7 +38,7 @@ public interface FundFlowMapper {
             balance_before,
             balance_after,
             order_id, execution_id, settlement_amount, frozen_before, frozen_after,
-            request_id
+            request_id, accounting_event_at
         )
         VALUES
         (
@@ -43,7 +48,7 @@ public interface FundFlowMapper {
             #{balanceBefore},
             #{balanceAfter},
             #{orderId,jdbcType=BIGINT}, #{executionId,jdbcType=BIGINT}, #{settlementAmount}, #{frozenBefore}, #{frozenAfter},
-            #{requestId}
+            #{requestId}, #{accountingEventAt}
         )
         """)
     @Options(

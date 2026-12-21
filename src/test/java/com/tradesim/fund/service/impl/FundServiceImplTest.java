@@ -50,6 +50,8 @@ class FundServiceImplTest {
     void initializesFixedBalanceAndMatchingFlowInLockOrder() {
         activeForUpdate();
         when(funds.insert(any(FundAccount.class))).thenReturn(1);
+        var instant=java.time.LocalDateTime.parse("2026-12-14T14:59:59.900000");
+        when(flows.eventTime()).thenReturn(instant);
         when(flows.insert(any(FundFlow.class))).thenAnswer(invocation -> {
             invocation.<FundFlow>getArgument(0).setId(11L);
             return 1;
@@ -63,7 +65,9 @@ class FundServiceImplTest {
         order.verify(accounts).findByUserIdForUpdate(USER_ID);
         order.verify(funds).findByAccountIdForUpdate(ACCOUNT_ID);
         order.verify(funds).insert(fund.capture());
+        order.verify(flows).eventTime();
         order.verify(flows).insert(flow.capture());
+        assertEquals(instant,flow.getValue().getAccountingEventAt());
         verifyNoMoreInteractions(accounts, funds, flows);
 
         assertEquals(ACCOUNT_ID, fund.getValue().getAccountId());

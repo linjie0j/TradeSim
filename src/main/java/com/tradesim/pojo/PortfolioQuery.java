@@ -26,8 +26,12 @@ public record PortfolioQuery(int page, int size, Long security) {
     }
 
     public static <T> Page<T> fetch(int page,int size,Supplier<List<T>> query) {
+        return fetch(page,size,true,query);
+    }
+
+    public static <T> Page<T> fetch(int page,int size,boolean count,Supplier<List<T>> query) {
         try {
-            Page<T> p=PageHelper.startPage(page,size,true,false,false);
+            Page<T> p=PageHelper.startPage(page,size,count,false,false);
             p.disableAsyncCount();
             long offset=(page-1L)*size;
             p.setStartRow(offset);

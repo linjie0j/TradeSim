@@ -21,6 +21,7 @@ public class FundFlow {
 
     // 所属资金账户ID
     private Long accountId;
+    private LocalDateTime accountingEventAt;
 
     // 流水类型：INIT、DEPOSIT、WITHDRAW
     private String flowType;

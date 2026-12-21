@@ -1,0 +1,2443 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "TradeSim Portfolio API",
+    "version": "0.10.0",
+    "description": "P001–P005. Authenticated owner only. Amounts use fixed decimal strings. No client identity parameters."
+  },
+  "servers": [
+    {
+      "url": "http://localhost:8080"
+    }
+  ],
+  "security": [
+    {
+      "jwtCookie": []
+    }
+  ],
+  "paths": {
+    "/api/v1/portfolio/summary": {
+      "get": {
+        "operationId": "getPortfolioSummary",
+        "summary": "Get portfolio summary",
+        "responses": {
+          "200": {
+            "description": "Summary",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SummaryResult"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/AccountMissing"
+          },
+          "409": {
+            "$ref": "#/components/responses/FundsMissing"
+          },
+          "400": {
+            "description": "Invalid parameter",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResultError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Disabled user",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResultError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Ledger or database error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResultError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/portfolio/positions": {
+      "get": {
+        "operationId": "getPortfolioPositions",
+        "summary": "List valued positions",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Page"
+          },
+          {
+            "$ref": "#/components/parameters/PageSize"
+          },
+          {
+            "$ref": "#/components/parameters/SecurityId"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Position page",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PositionsResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid parameter",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResultError"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "description": "Account or security not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResultError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Disabled user",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResultError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Ledger or database error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResultError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/portfolio/history": {
+      "get": {
+        "operationId": "getPortfolioHistory",
+        "summary": "Get asset history",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/StartDate"
+          },
+          {
+            "$ref": "#/components/parameters/EndDate"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "History",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HistoryResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/AccountMissing"
+          },
+          "409": {
+            "$ref": "#/components/responses/FundsMissing"
+          },
+          "403": {
+            "description": "Disabled user",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResultError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Ledger or database error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResultError"
+                }
+              }
+            }
+          }
+        },
+        "description": "Inclusive 1–366 calendar days. Ascending published snapshots with original return baseline. Missing eligible sessions are dataGap points after first publication. No pagination."
+      }
+    },
+    "/api/v1/portfolio/realized-pnl": {
+      "get": {
+        "operationId": "getRealizedPnl",
+        "summary": "List realized profit and loss",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Page"
+          },
+          {
+            "$ref": "#/components/parameters/PageSize"
+          },
+          {
+            "$ref": "#/components/parameters/SecurityId"
+          },
+          {
+            "$ref": "#/components/parameters/OptionalStartDate"
+          },
+          {
+            "$ref": "#/components/parameters/OptionalEndDate"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Realized P/L page",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RealizedPnlResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid parameter",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResultError"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "description": "Account or security not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResultError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Disabled user",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResultError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Ledger or database error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResultError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/portfolio/allocation": {
+      "get": {
+        "operationId": "getPortfolioAllocation",
+        "summary": "Get complete asset allocation",
+        "responses": {
+          "200": {
+            "description": "Allocation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AllocationResult"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/AccountMissing"
+          },
+          "409": {
+            "$ref": "#/components/responses/FundsMissing"
+          },
+          "400": {
+            "description": "Invalid parameter",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResultError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Disabled user",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResultError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Ledger or database error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResultError"
+                }
+              }
+            }
+          }
+        },
+        "description": "Cash includes frozen balances. All nonzero positions, no pagination. Ratios are null for incomplete valuation or zero assets."
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "jwtCookie": {
+        "type": "apiKey",
+        "in": "cookie",
+        "name": "TRADESIM_ACCESS_TOKEN"
+      }
+    },
+    "parameters": {
+      "Page": {
+        "name": "page",
+        "in": "query",
+        "schema": {
+          "type": "integer",
+          "minimum": 1,
+          "default": 1,
+          "maximum": 2147483647
+        }
+      },
+      "PageSize": {
+        "name": "pageSize",
+        "in": "query",
+        "schema": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100,
+          "default": 20
+        }
+      },
+      "SecurityId": {
+        "name": "securityId",
+        "in": "query",
+        "schema": {
+          "type": "string",
+          "pattern": "^[1-9][0-9]*$"
+        }
+      },
+      "StartDate": {
+        "name": "startDate",
+        "in": "query",
+        "required": true,
+        "schema": {
+          "type": "string",
+          "format": "date"
+        }
+      },
+      "EndDate": {
+        "name": "endDate",
+        "in": "query",
+        "required": true,
+        "schema": {
+          "type": "string",
+          "format": "date"
+        }
+      },
+      "OptionalStartDate": {
+        "name": "startDate",
+        "in": "query",
+        "schema": {
+          "type": "string",
+          "format": "date"
+        }
+      },
+      "OptionalEndDate": {
+        "name": "endDate",
+        "in": "query",
+        "schema": {
+          "type": "string",
+          "format": "date"
+        }
+      }
+    },
+    "schemas": {
+      "Money": {
+        "type": "string",
+        "pattern": "^-?[0-9]+\\.[0-9]{2}$"
+      },
+      "Amount4": {
+        "type": "string",
+        "pattern": "^-?[0-9]+\\.[0-9]{4}$"
+      },
+      "Ratio": {
+        "type": [
+          "string",
+          "null"
+        ],
+        "pattern": "^-?[0-9]+\\.[0-9]{12}$"
+      },
+      "Id": {
+        "type": "string",
+        "pattern": "^[1-9][0-9]*$"
+      },
+      "ValuationStatus": {
+        "type": "string",
+        "enum": [
+          "COMPLETE",
+          "ESTIMATED",
+          "PARTIAL",
+          "UNAVAILABLE"
+        ]
+      },
+      "ResultError": {
+        "type": "object",
+        "required": [
+          "code",
+          "message",
+          "data"
+        ],
+        "properties": {
+          "code": {
+            "type": "integer"
+          },
+          "message": {
+            "type": "string"
+          },
+          "data": {
+            "type": "null"
+          }
+        },
+        "additionalProperties": false,
+        "examples": [
+          {
+            "code": 2004,
+            "message": "Funds not initialized",
+            "data": null
+          }
+        ]
+      },
+      "Summary": {
+        "type": "object",
+        "required": [
+          "accountStatus",
+          "valuationDate",
+          "calculatedAt",
+          "valuationStatus",
+          "availableBalance",
+          "frozenBalance",
+          "cashAssets",
+          "totalMarketValue",
+          "knownMarketValue",
+          "totalAssets",
+          "remainingCost",
+          "realizedPnl",
+          "unrealizedPnl",
+          "totalPnl",
+          "netCapital",
+          "dailyReturn",
+          "cumulativeReturn",
+          "returnValuationDate",
+          "returnStartDate",
+          "unpricedPositionCount",
+          "accountId"
+        ],
+        "properties": {
+          "accountStatus": {
+            "type": "string",
+            "enum": [
+              "ACTIVE",
+              "CLOSED"
+            ]
+          },
+          "valuationDate": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "calculatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "valuationStatus": {
+            "$ref": "#/components/schemas/ValuationStatus"
+          },
+          "availableBalance": {
+            "$ref": "#/components/schemas/Money"
+          },
+          "frozenBalance": {
+            "$ref": "#/components/schemas/Money"
+          },
+          "cashAssets": {
+            "$ref": "#/components/schemas/Money"
+          },
+          "totalMarketValue": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Amount4"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "knownMarketValue": {
+            "$ref": "#/components/schemas/Amount4"
+          },
+          "totalAssets": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Amount4"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "remainingCost": {
+            "$ref": "#/components/schemas/Amount4"
+          },
+          "realizedPnl": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Amount4"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "unrealizedPnl": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Amount4"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "totalPnl": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Amount4"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "netCapital": {
+            "$ref": "#/components/schemas/Money"
+          },
+          "dailyReturn": {
+            "$ref": "#/components/schemas/Ratio"
+          },
+          "cumulativeReturn": {
+            "$ref": "#/components/schemas/Ratio"
+          },
+          "dailyReturnReason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "RETURN_OUT_OF_RANGE",
+              null
+            ]
+          },
+          "cumulativeReturnReason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "RETURN_OUT_OF_RANGE",
+              null
+            ]
+          },
+          "returnValuationDate": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "returnStartDate": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "unpricedPositionCount": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "accountId": {
+            "$ref": "#/components/schemas/Id"
+          }
+        },
+        "additionalProperties": false,
+        "allOf": [
+          {
+            "if": {
+              "properties": {
+                "valuationStatus": {
+                  "enum": [
+                    "PARTIAL",
+                    "UNAVAILABLE"
+                  ]
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "totalMarketValue": {
+                  "type": "null"
+                },
+                "totalAssets": {
+                  "type": "null"
+                },
+                "unrealizedPnl": {
+                  "type": "null"
+                },
+                "totalPnl": {
+                  "type": "null"
+                },
+                "dailyReturn": {
+                  "type": "null"
+                },
+                "cumulativeReturn": {
+                  "type": "null"
+                },
+                "unpricedPositionCount": {
+                  "minimum": 1
+                }
+              }
+            },
+            "else": {
+              "properties": {
+                "totalMarketValue": {
+                  "type": "string"
+                },
+                "totalAssets": {
+                  "type": "string"
+                },
+                "unrealizedPnl": {
+                  "type": "string"
+                },
+                "unpricedPositionCount": {
+                  "const": 0
+                }
+              }
+            }
+          }
+        ]
+      },
+      "Position": {
+        "type": "object",
+        "required": [
+          "positionId",
+          "securityId",
+          "totalQuantity",
+          "sellableQuantity",
+          "frozenQuantity",
+          "lockedQuantity",
+          "remainingCost",
+          "valuationStatus",
+          "valuationPrice",
+          "priceDate",
+          "priceLagTradingDays",
+          "marketValue",
+          "unrealizedPnl",
+          "unrealizedPnlRate",
+          "valuationReason",
+          "adjustmentFlag",
+          "priceBasis",
+          "averageCost",
+          "priceSource",
+          "securityCode",
+          "securityName"
+        ],
+        "properties": {
+          "positionId": {
+            "$ref": "#/components/schemas/Id"
+          },
+          "securityId": {
+            "$ref": "#/components/schemas/Id"
+          },
+          "securityCode": {
+            "type": "string"
+          },
+          "securityName": {
+            "type": "string"
+          },
+          "totalQuantity": {
+            "type": "string",
+            "pattern": "^[1-9][0-9]*$"
+          },
+          "sellableQuantity": {
+            "type": "string",
+            "pattern": "^[0-9]+$"
+          },
+          "frozenQuantity": {
+            "type": "string",
+            "pattern": "^[0-9]+$"
+          },
+          "lockedQuantity": {
+            "type": "string",
+            "pattern": "^[0-9]+$"
+          },
+          "remainingCost": {
+            "$ref": "#/components/schemas/Amount4"
+          },
+          "valuationStatus": {
+            "type": "string",
+            "enum": [
+              "COMPLETE",
+              "ESTIMATED",
+              "UNAVAILABLE"
+            ]
+          },
+          "valuationPrice": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Amount4"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "priceDate": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "priceLagTradingDays": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 0,
+            "maximum": 20
+          },
+          "marketValue": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Amount4"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "unrealizedPnl": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Amount4"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "unrealizedPnlRate": {
+            "$ref": "#/components/schemas/Ratio"
+          },
+          "valuationReason": {
+            "enum": [
+              null,
+              "BAR_MISSING",
+              "SYNC_INCOMPLETE",
+              "STALE_LIMIT_EXCEEDED",
+              "DELISTED",
+              "CALENDAR_GAP",
+              "INVALID_BAR",
+              "PRICE_BASIS_UNKNOWN",
+              "HALTED_STALE"
+            ]
+          },
+          "adjustmentFlag": {
+            "enum": [
+              null,
+              "1",
+              "2",
+              "3"
+            ]
+          },
+          "priceBasis": {
+            "enum": [
+              "UNKNOWN",
+              "UNADJUSTED"
+            ]
+          },
+          "averageCost": {
+            "type": "string",
+            "pattern": "^[0-9]+\\.[0-9]{8}$"
+          },
+          "priceSource": {
+            "enum": [
+              "BAOSTOCK",
+              null
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "allOf": [
+          {
+            "if": {
+              "properties": {
+                "valuationStatus": {
+                  "enum": [
+                    "UNAVAILABLE"
+                  ]
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "valuationPrice": {
+                  "type": "null"
+                },
+                "priceDate": {
+                  "type": "null"
+                },
+                "priceLagTradingDays": {
+                  "type": "null"
+                },
+                "marketValue": {
+                  "type": "null"
+                },
+                "unrealizedPnl": {
+                  "type": "null"
+                },
+                "unrealizedPnlRate": {
+                  "type": "null"
+                },
+                "valuationReason": {
+                  "type": "string"
+                },
+                "priceBasis": {
+                  "const": "UNKNOWN"
+                },
+                "priceSource": {
+                  "type": "null"
+                },
+                "adjustmentFlag": {
+                  "type": "null"
+                }
+              }
+            },
+            "else": {
+              "properties": {
+                "valuationPrice": {
+                  "type": "string"
+                },
+                "priceDate": {
+                  "type": "string"
+                },
+                "marketValue": {
+                  "type": "string"
+                },
+                "unrealizedPnl": {
+                  "type": "string"
+                },
+                "adjustmentFlag": {
+                  "const": "3"
+                },
+                "priceBasis": {
+                  "const": "UNADJUSTED"
+                },
+                "priceSource": {
+                  "const": "BAOSTOCK"
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "valuationStatus": {
+                  "enum": [
+                    "COMPLETE"
+                  ]
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "valuationReason": {
+                  "type": "null"
+                },
+                "priceLagTradingDays": {
+                  "const": 0
+                }
+              }
+            },
+            "else": {
+              "properties": {}
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "valuationStatus": {
+                  "enum": [
+                    "ESTIMATED"
+                  ]
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "valuationReason": {
+                  "const": "HALTED_STALE"
+                },
+                "priceLagTradingDays": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            },
+            "else": {
+              "properties": {}
+            }
+          }
+        ],
+        "examples": [
+          {
+            "positionId": "1",
+            "securityId": "2",
+            "totalQuantity": "100",
+            "sellableQuantity": "100",
+            "lockedQuantity": "0",
+            "frozenQuantity": "0",
+            "remainingCost": "1005.0000",
+            "valuationStatus": "UNAVAILABLE",
+            "valuationReason": "PRICE_BASIS_UNKNOWN",
+            "priceBasis": "UNKNOWN",
+            "adjustmentFlag": null,
+            "valuationPrice": null,
+            "priceDate": null,
+            "priceLagTradingDays": null,
+            "marketValue": null,
+            "unrealizedPnl": null,
+            "unrealizedPnlRate": null,
+            "averageCost": "10.05000000",
+            "priceSource": null,
+            "securityCode": "600000",
+            "securityName": "样例证券"
+          },
+          {
+            "positionId": "1",
+            "securityId": "2",
+            "totalQuantity": "100",
+            "sellableQuantity": "100",
+            "lockedQuantity": "0",
+            "frozenQuantity": "0",
+            "remainingCost": "1005.0000",
+            "valuationStatus": "ESTIMATED",
+            "valuationReason": "HALTED_STALE",
+            "priceBasis": "UNADJUSTED",
+            "adjustmentFlag": "3",
+            "valuationPrice": "10.0000",
+            "priceDate": "2026-12-11",
+            "priceLagTradingDays": 1,
+            "marketValue": "1000.0000",
+            "unrealizedPnl": "-5.0000",
+            "unrealizedPnlRate": "-0.004975124378",
+            "averageCost": "10.05000000",
+            "priceSource": "BAOSTOCK",
+            "securityCode": "600000",
+            "securityName": "样例证券"
+          }
+        ]
+      },
+      "PositionPage": {
+        "type": "object",
+        "required": [
+          "page",
+          "pageSize",
+          "total",
+          "items"
+        ],
+        "properties": {
+          "page": {
+            "type": "integer"
+          },
+          "pageSize": {
+            "type": "integer"
+          },
+          "total": {
+            "type": "integer"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Position"
+            }
+          }
+        },
+        "additionalProperties": false
+      },
+      "HistoryPoint": {
+        "type": "object",
+        "required": [
+          "valuationDate",
+          "dataGap",
+          "valuationStatus",
+          "revision",
+          "cashAssets",
+          "totalMarketValue",
+          "totalAssets",
+          "netCapital",
+          "totalPnl",
+          "dailyReturn",
+          "cumulativeReturn",
+          "remainingCost",
+          "realizedPnl",
+          "unrealizedPnl",
+          "returnStartDate",
+          "dailyEstimated",
+          "cumulativeEstimated"
+        ],
+        "properties": {
+          "valuationDate": {
+            "type": "string",
+            "format": "date"
+          },
+          "dataGap": {
+            "type": "boolean"
+          },
+          "valuationStatus": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ValuationStatus"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "revision": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "cashAssets": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Money"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "totalMarketValue": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Amount4"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "totalAssets": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Amount4"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "netCapital": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Money"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "totalPnl": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Amount4"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "dailyReturn": {
+            "$ref": "#/components/schemas/Ratio"
+          },
+          "cumulativeReturn": {
+            "$ref": "#/components/schemas/Ratio"
+          },
+          "dailyReturnReason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "RETURN_OUT_OF_RANGE",
+              null
+            ]
+          },
+          "cumulativeReturnReason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "RETURN_OUT_OF_RANGE",
+              null
+            ]
+          },
+          "remainingCost": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Amount4"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "realizedPnl": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Amount4"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "unrealizedPnl": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Amount4"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "returnStartDate": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "dailyEstimated": {
+            "type": "boolean"
+          },
+          "cumulativeEstimated": {
+            "type": "boolean"
+          }
+        },
+        "additionalProperties": false,
+        "allOf": [
+          {
+            "if": {
+              "properties": {
+                "dataGap": {
+                  "const": true
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "valuationStatus": {
+                  "type": "null"
+                },
+                "revision": {
+                  "type": "null"
+                },
+                "cashAssets": {
+                  "type": "null"
+                },
+                "totalMarketValue": {
+                  "type": "null"
+                },
+                "totalAssets": {
+                  "type": "null"
+                },
+                "netCapital": {
+                  "type": "null"
+                },
+                "totalPnl": {
+                  "type": "null"
+                },
+                "dailyReturn": {
+                  "type": "null"
+                },
+                "cumulativeReturn": {
+                  "type": "null"
+                },
+                "remainingCost": {
+                  "type": "null"
+                },
+                "realizedPnl": {
+                  "type": "null"
+                },
+                "unrealizedPnl": {
+                  "type": "null"
+                },
+                "returnStartDate": {
+                  "type": "null"
+                }
+              }
+            },
+            "else": {
+              "properties": {
+                "revision": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "valuationStatus": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        ]
+      },
+      "History": {
+        "type": "object",
+        "required": [
+          "startDate",
+          "endDate",
+          "points"
+        ],
+        "properties": {
+          "startDate": {
+            "type": "string",
+            "format": "date"
+          },
+          "endDate": {
+            "type": "string",
+            "format": "date"
+          },
+          "points": {
+            "type": "array",
+            "maxItems": 366,
+            "items": {
+              "$ref": "#/components/schemas/HistoryPoint"
+            }
+          }
+        },
+        "additionalProperties": false
+      },
+      "RealizedPnl": {
+        "type": "object",
+        "required": [
+          "executionId",
+          "orderId",
+          "securityId",
+          "marketTradeDate",
+          "confirmedAt",
+          "executionPrice",
+          "executionQuantity",
+          "executionAmount",
+          "commission",
+          "sellNetAmount",
+          "allocatedSellCost",
+          "realizedPnl",
+          "allocationSource",
+          "accountingEventAt",
+          "securityCode",
+          "securityName"
+        ],
+        "properties": {
+          "executionId": {
+            "$ref": "#/components/schemas/Id"
+          },
+          "orderId": {
+            "$ref": "#/components/schemas/Id"
+          },
+          "securityId": {
+            "$ref": "#/components/schemas/Id"
+          },
+          "marketTradeDate": {
+            "type": "string",
+            "format": "date"
+          },
+          "confirmedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "executionPrice": {
+            "$ref": "#/components/schemas/Amount4"
+          },
+          "executionQuantity": {
+            "type": "string",
+            "pattern": "^[1-9][0-9]*$"
+          },
+          "executionAmount": {
+            "$ref": "#/components/schemas/Money"
+          },
+          "commission": {
+            "$ref": "#/components/schemas/Money"
+          },
+          "sellNetAmount": {
+            "$ref": "#/components/schemas/Money"
+          },
+          "allocatedSellCost": {
+            "$ref": "#/components/schemas/Amount4"
+          },
+          "realizedPnl": {
+            "$ref": "#/components/schemas/Amount4"
+          },
+          "allocationSource": {
+            "type": "string",
+            "enum": [
+              "PERSISTED",
+              "LEGACY_REPLAY"
+            ]
+          },
+          "accountingEventAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "securityCode": {
+            "type": "string"
+          },
+          "securityName": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "RealizedPnlPage": {
+        "type": "object",
+        "required": [
+          "page",
+          "pageSize",
+          "total",
+          "items"
+        ],
+        "properties": {
+          "page": {
+            "type": "integer"
+          },
+          "pageSize": {
+            "type": "integer"
+          },
+          "total": {
+            "type": "integer"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RealizedPnl"
+            }
+          }
+        },
+        "additionalProperties": false
+      },
+      "AllocationItem": {
+        "type": "object",
+        "required": [
+          "securityId",
+          "securityCode",
+          "securityName",
+          "marketValue",
+          "ratio",
+          "priceDate",
+          "valuationStatus",
+          "valuationReason"
+        ],
+        "properties": {
+          "securityId": {
+            "$ref": "#/components/schemas/Id"
+          },
+          "securityCode": {
+            "type": "string"
+          },
+          "securityName": {
+            "type": "string"
+          },
+          "marketValue": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Amount4"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "ratio": {
+            "$ref": "#/components/schemas/Ratio"
+          },
+          "priceDate": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "valuationStatus": {
+            "enum": [
+              "COMPLETE",
+              "ESTIMATED",
+              "UNAVAILABLE"
+            ]
+          },
+          "valuationReason": {
+            "enum": [
+              null,
+              "BAR_MISSING",
+              "SYNC_INCOMPLETE",
+              "STALE_LIMIT_EXCEEDED",
+              "DELISTED",
+              "CALENDAR_GAP",
+              "INVALID_BAR",
+              "PRICE_BASIS_UNKNOWN",
+              "HALTED_STALE"
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "Allocation": {
+        "type": "object",
+        "required": [
+          "valuationDate",
+          "valuationStatus",
+          "totalAssets",
+          "cashRatio",
+          "items",
+          "allocationComplete",
+          "unpricedPositionCount",
+          "cashAssets"
+        ],
+        "properties": {
+          "valuationDate": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "valuationStatus": {
+            "$ref": "#/components/schemas/ValuationStatus"
+          },
+          "totalAssets": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Amount4"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "cashRatio": {
+            "$ref": "#/components/schemas/Ratio"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AllocationItem"
+            }
+          },
+          "allocationComplete": {
+            "type": "boolean"
+          },
+          "unpricedPositionCount": {
+            "type": "integer"
+          },
+          "cashAssets": {
+            "$ref": "#/components/schemas/Money"
+          }
+        },
+        "additionalProperties": false,
+        "allOf": [
+          {
+            "if": {
+              "properties": {
+                "allocationComplete": {
+                  "const": false
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "cashRatio": {
+                  "type": "null"
+                },
+                "items": {
+                  "items": {
+                    "properties": {
+                      "ratio": {
+                        "type": "null"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      "SummaryResult": {
+        "type": "object",
+        "required": [
+          "code",
+          "message",
+          "data"
+        ],
+        "properties": {
+          "code": {
+            "const": 0
+          },
+          "message": {
+            "type": "string"
+          },
+          "data": {
+            "$ref": "#/components/schemas/Summary"
+          }
+        },
+        "additionalProperties": false,
+        "examples": [
+          {
+            "code": 0,
+            "message": "success",
+            "data": {
+              "accountStatus": "ACTIVE",
+              "valuationDate": "2026-12-14",
+              "calculatedAt": "2026-12-14T19:00:00+08:00",
+              "valuationStatus": "COMPLETE",
+              "availableBalance": "998995.00",
+              "frozenBalance": "0.00",
+              "cashAssets": "998995.00",
+              "totalMarketValue": "1200.0000",
+              "knownMarketValue": "1200.0000",
+              "totalAssets": "1000195.0000",
+              "remainingCost": "1005.0000",
+              "realizedPnl": "0.0000",
+              "unrealizedPnl": "195.0000",
+              "totalPnl": "195.0000",
+              "netCapital": "1000000.00",
+              "dailyReturn": null,
+              "cumulativeReturn": null,
+              "returnValuationDate": null,
+              "returnStartDate": null,
+              "unpricedPositionCount": 0,
+              "accountId": "1",
+              "dailyReturnReason": null,
+              "cumulativeReturnReason": null
+            }
+          },
+          {
+            "code": 0,
+            "message": "success",
+            "data": {
+              "accountStatus": "ACTIVE",
+              "valuationDate": "2026-12-14",
+              "calculatedAt": "2026-12-14T19:00:00+08:00",
+              "valuationStatus": "PARTIAL",
+              "availableBalance": "7990.00",
+              "frozenBalance": "0.00",
+              "cashAssets": "7990.00",
+              "totalMarketValue": null,
+              "knownMarketValue": "1200.0000",
+              "totalAssets": null,
+              "remainingCost": "2010.0000",
+              "realizedPnl": "0.0000",
+              "unrealizedPnl": null,
+              "totalPnl": null,
+              "netCapital": "10000.00",
+              "dailyReturn": null,
+              "cumulativeReturn": null,
+              "returnValuationDate": null,
+              "returnStartDate": null,
+              "unpricedPositionCount": 1,
+              "accountId": "1",
+              "dailyReturnReason": null,
+              "cumulativeReturnReason": null
+            }
+          },
+          {
+            "code": 0,
+            "data": {
+              "accountId": "301",
+              "accountStatus": "ACTIVE",
+              "valuationDate": "2026-12-16",
+              "calculatedAt": "2026-12-16T15:01:00+08:00",
+              "valuationStatus": "COMPLETE",
+              "availableBalance": "998195.00",
+              "frozenBalance": "0.00",
+              "cashAssets": "998195.00",
+              "totalMarketValue": "2400.0000",
+              "knownMarketValue": "2400.0000",
+              "totalAssets": "1000595.0000",
+              "remainingCost": "1805.0000",
+              "realizedPnl": "0.0000",
+              "unrealizedPnl": "595.0000",
+              "totalPnl": "595.0000",
+              "netCapital": "1000000.00",
+              "unpricedPositionCount": 0,
+              "dailyReturn": "0.000199921031",
+              "cumulativeReturn": "0.000595000000",
+              "returnStartDate": "2026-12-09",
+              "returnValuationDate": "2026-12-16",
+              "dailyReturnReason": null,
+              "cumulativeReturnReason": null
+            },
+            "message": "success"
+          },
+          {
+            "code": 0,
+            "data": {
+              "accountId": "301",
+              "accountStatus": "ACTIVE",
+              "valuationDate": "2026-12-16",
+              "calculatedAt": "2026-12-16T15:01:00+08:00",
+              "valuationStatus": "COMPLETE",
+              "availableBalance": "998195.00",
+              "frozenBalance": "0.00",
+              "cashAssets": "998195.00",
+              "totalMarketValue": "2400.0000",
+              "knownMarketValue": "2400.0000",
+              "totalAssets": "1000595.0000",
+              "remainingCost": "1805.0000",
+              "realizedPnl": "0.0000",
+              "unrealizedPnl": "595.0000",
+              "totalPnl": "595.0000",
+              "netCapital": "1000000.00",
+              "unpricedPositionCount": 0,
+              "dailyReturn": null,
+              "cumulativeReturn": null,
+              "returnStartDate": "2026-12-09",
+              "returnValuationDate": "2026-12-16",
+              "dailyReturnReason": "RETURN_OUT_OF_RANGE",
+              "cumulativeReturnReason": "RETURN_OUT_OF_RANGE"
+            },
+            "message": "success"
+          }
+        ]
+      },
+      "PositionsResult": {
+        "type": "object",
+        "required": [
+          "code",
+          "message",
+          "data"
+        ],
+        "properties": {
+          "code": {
+            "const": 0
+          },
+          "message": {
+            "type": "string"
+          },
+          "data": {
+            "type": "object",
+            "required": [
+              "valuationStatus",
+              "unpricedPositionCount",
+              "page"
+            ],
+            "properties": {
+              "valuationStatus": {
+                "$ref": "#/components/schemas/ValuationStatus"
+              },
+              "unpricedPositionCount": {
+                "type": "integer"
+              },
+              "page": {
+                "$ref": "#/components/schemas/PositionPage"
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        "additionalProperties": false
+      },
+      "HistoryResult": {
+        "type": "object",
+        "required": [
+          "code",
+          "message",
+          "data"
+        ],
+        "properties": {
+          "code": {
+            "const": 0
+          },
+          "message": {
+            "type": "string"
+          },
+          "data": {
+            "$ref": "#/components/schemas/History"
+          }
+        },
+        "additionalProperties": false,
+        "examples": [
+          {
+            "code": 0,
+            "data": {
+              "startDate": "2026-12-09",
+              "endDate": "2026-12-18",
+              "points": [
+                {
+                  "valuationDate": "2026-12-09",
+                  "dataGap": false,
+                  "valuationStatus": "COMPLETE",
+                  "revision": 1,
+                  "cashAssets": "1000000.00",
+                  "totalMarketValue": "0.0000",
+                  "totalAssets": "1000000.0000",
+                  "netCapital": "1000000.00",
+                  "totalPnl": "0.0000",
+                  "remainingCost": "0.0000",
+                  "realizedPnl": "0.0000",
+                  "unrealizedPnl": "0.0000",
+                  "dailyReturn": null,
+                  "cumulativeReturn": null,
+                  "returnStartDate": "2026-12-09",
+                  "dailyEstimated": false,
+                  "cumulativeEstimated": false,
+                  "dailyReturnReason": null,
+                  "cumulativeReturnReason": null
+                },
+                {
+                  "valuationDate": "2026-12-11",
+                  "dataGap": false,
+                  "valuationStatus": "COMPLETE",
+                  "revision": 1,
+                  "cashAssets": "1000000.00",
+                  "totalMarketValue": "0.0000",
+                  "totalAssets": "1000000.0000",
+                  "netCapital": "1000000.00",
+                  "totalPnl": "0.0000",
+                  "remainingCost": "0.0000",
+                  "realizedPnl": "0.0000",
+                  "unrealizedPnl": "0.0000",
+                  "dailyReturn": "0.000000000000",
+                  "cumulativeReturn": "0.000000000000",
+                  "returnStartDate": "2026-12-09",
+                  "dailyEstimated": false,
+                  "cumulativeEstimated": false,
+                  "dailyReturnReason": null,
+                  "cumulativeReturnReason": null
+                },
+                {
+                  "valuationDate": "2026-12-14",
+                  "dataGap": false,
+                  "valuationStatus": "COMPLETE",
+                  "revision": 1,
+                  "cashAssets": "998195.00",
+                  "totalMarketValue": "2000.0000",
+                  "totalAssets": "1000195.0000",
+                  "netCapital": "1000000.00",
+                  "totalPnl": "195.0000",
+                  "remainingCost": "1805.0000",
+                  "realizedPnl": "0.0000",
+                  "unrealizedPnl": "195.0000",
+                  "dailyReturn": "0.000195000000",
+                  "cumulativeReturn": "0.000195000000",
+                  "returnStartDate": "2026-12-09",
+                  "dailyEstimated": false,
+                  "cumulativeEstimated": false,
+                  "dailyReturnReason": null,
+                  "cumulativeReturnReason": null
+                },
+                {
+                  "valuationDate": "2026-12-15",
+                  "dataGap": false,
+                  "valuationStatus": "UNAVAILABLE",
+                  "revision": 3,
+                  "cashAssets": "998195.00",
+                  "totalMarketValue": null,
+                  "totalAssets": null,
+                  "netCapital": "1000000.00",
+                  "totalPnl": null,
+                  "remainingCost": "1805.0000",
+                  "realizedPnl": "0.0000",
+                  "unrealizedPnl": null,
+                  "dailyReturn": null,
+                  "cumulativeReturn": null,
+                  "returnStartDate": null,
+                  "dailyEstimated": false,
+                  "cumulativeEstimated": false,
+                  "dailyReturnReason": null,
+                  "cumulativeReturnReason": null
+                },
+                {
+                  "valuationDate": "2026-12-16",
+                  "dataGap": false,
+                  "valuationStatus": "COMPLETE",
+                  "revision": 3,
+                  "cashAssets": "998195.00",
+                  "totalMarketValue": "2400.0000",
+                  "totalAssets": "1000595.0000",
+                  "netCapital": "1000000.00",
+                  "totalPnl": "595.0000",
+                  "remainingCost": "1805.0000",
+                  "realizedPnl": "0.0000",
+                  "unrealizedPnl": "595.0000",
+                  "dailyReturn": null,
+                  "cumulativeReturn": null,
+                  "returnStartDate": "2026-12-16",
+                  "dailyEstimated": false,
+                  "cumulativeEstimated": false,
+                  "dailyReturnReason": null,
+                  "cumulativeReturnReason": null
+                }
+              ]
+            },
+            "message": "success"
+          },
+          {
+            "code": 0,
+            "data": {
+              "startDate": "2026-12-09",
+              "endDate": "2026-12-18",
+              "points": []
+            },
+            "message": "success"
+          },
+          {
+            "code": 0,
+            "data": {
+              "startDate": "2026-12-09",
+              "endDate": "2026-12-18",
+              "points": [
+                {
+                  "valuationDate": "2026-12-09",
+                  "dataGap": false,
+                  "valuationStatus": "COMPLETE",
+                  "revision": 1,
+                  "cashAssets": "1000000.00",
+                  "totalMarketValue": "0.0000",
+                  "totalAssets": "1000000.0000",
+                  "netCapital": "1000000.00",
+                  "totalPnl": "0.0000",
+                  "remainingCost": "0.0000",
+                  "realizedPnl": "0.0000",
+                  "unrealizedPnl": "0.0000",
+                  "dailyReturn": null,
+                  "cumulativeReturn": null,
+                  "returnStartDate": "2026-12-09",
+                  "dailyEstimated": false,
+                  "cumulativeEstimated": false,
+                  "dailyReturnReason": null,
+                  "cumulativeReturnReason": null
+                },
+                {
+                  "valuationDate": "2026-12-11",
+                  "dataGap": false,
+                  "valuationStatus": "COMPLETE",
+                  "revision": 1,
+                  "cashAssets": "1000000.00",
+                  "totalMarketValue": "0.0000",
+                  "totalAssets": "1000000.0000",
+                  "netCapital": "1000000.00",
+                  "totalPnl": "0.0000",
+                  "remainingCost": "0.0000",
+                  "realizedPnl": "0.0000",
+                  "unrealizedPnl": "0.0000",
+                  "dailyReturn": "0.000000000000",
+                  "cumulativeReturn": "0.000000000000",
+                  "returnStartDate": "2026-12-09",
+                  "dailyEstimated": false,
+                  "cumulativeEstimated": false,
+                  "dailyReturnReason": null,
+                  "cumulativeReturnReason": null
+                },
+                {
+                  "valuationDate": "2026-12-14",
+                  "dataGap": false,
+                  "valuationStatus": "COMPLETE",
+                  "revision": 2,
+                  "cashAssets": "998195.00",
+                  "totalMarketValue": "2600.0000",
+                  "totalAssets": "1000795.0000",
+                  "netCapital": "1000000.00",
+                  "totalPnl": "795.0000",
+                  "remainingCost": "1805.0000",
+                  "realizedPnl": "0.0000",
+                  "unrealizedPnl": "795.0000",
+                  "dailyReturn": "0.000795000000",
+                  "cumulativeReturn": "0.000795000000",
+                  "returnStartDate": "2026-12-09",
+                  "dailyEstimated": false,
+                  "cumulativeEstimated": false,
+                  "dailyReturnReason": null,
+                  "cumulativeReturnReason": null
+                },
+                {
+                  "valuationDate": "2026-12-15",
+                  "dataGap": false,
+                  "valuationStatus": "COMPLETE",
+                  "revision": 2,
+                  "cashAssets": "998195.00",
+                  "totalMarketValue": "2200.0000",
+                  "totalAssets": "1000395.0000",
+                  "netCapital": "1000000.00",
+                  "totalPnl": "395.0000",
+                  "remainingCost": "1805.0000",
+                  "realizedPnl": "0.0000",
+                  "unrealizedPnl": "395.0000",
+                  "dailyReturn": "-0.000399682253",
+                  "cumulativeReturn": "0.000395000000",
+                  "returnStartDate": "2026-12-09",
+                  "dailyEstimated": false,
+                  "cumulativeEstimated": false,
+                  "dailyReturnReason": null,
+                  "cumulativeReturnReason": null
+                },
+                {
+                  "valuationDate": "2026-12-16",
+                  "dataGap": false,
+                  "valuationStatus": "COMPLETE",
+                  "revision": 2,
+                  "cashAssets": "998195.00",
+                  "totalMarketValue": "2400.0000",
+                  "totalAssets": "1000595.0000",
+                  "netCapital": "1000000.00",
+                  "totalPnl": "595.0000",
+                  "remainingCost": "1805.0000",
+                  "realizedPnl": "0.0000",
+                  "unrealizedPnl": "595.0000",
+                  "dailyReturn": "0.000199921031",
+                  "cumulativeReturn": "0.000595000000",
+                  "returnStartDate": "2026-12-09",
+                  "dailyEstimated": false,
+                  "cumulativeEstimated": false,
+                  "dailyReturnReason": null,
+                  "cumulativeReturnReason": null
+                },
+                {
+                  "valuationDate": "2026-12-17",
+                  "dataGap": true,
+                  "valuationStatus": null,
+                  "revision": null,
+                  "cashAssets": null,
+                  "totalMarketValue": null,
+                  "totalAssets": null,
+                  "netCapital": null,
+                  "totalPnl": null,
+                  "remainingCost": null,
+                  "realizedPnl": null,
+                  "unrealizedPnl": null,
+                  "dailyReturn": null,
+                  "cumulativeReturn": null,
+                  "returnStartDate": null,
+                  "dailyEstimated": false,
+                  "cumulativeEstimated": false,
+                  "dailyReturnReason": null,
+                  "cumulativeReturnReason": null
+                }
+              ]
+            },
+            "message": "success"
+          },
+          {
+            "code": 0,
+            "data": {
+              "startDate": "2026-12-09",
+              "endDate": "2026-12-18",
+              "points": [
+                {
+                  "valuationDate": "2026-12-09",
+                  "dataGap": false,
+                  "valuationStatus": "COMPLETE",
+                  "revision": 1,
+                  "cashAssets": "1000000.00",
+                  "totalMarketValue": "0.0000",
+                  "totalAssets": "1000000.0000",
+                  "netCapital": "1000000.00",
+                  "totalPnl": "0.0000",
+                  "remainingCost": "0.0000",
+                  "realizedPnl": "0.0000",
+                  "unrealizedPnl": "0.0000",
+                  "dailyReturn": null,
+                  "cumulativeReturn": null,
+                  "returnStartDate": "2026-12-09",
+                  "dailyEstimated": false,
+                  "cumulativeEstimated": false,
+                  "dailyReturnReason": null,
+                  "cumulativeReturnReason": null
+                },
+                {
+                  "valuationDate": "2026-12-11",
+                  "dataGap": false,
+                  "valuationStatus": "COMPLETE",
+                  "revision": 1,
+                  "cashAssets": "1000000.00",
+                  "totalMarketValue": "0.0000",
+                  "totalAssets": "1000000.0000",
+                  "netCapital": "1000000.00",
+                  "totalPnl": "0.0000",
+                  "remainingCost": "0.0000",
+                  "realizedPnl": "0.0000",
+                  "unrealizedPnl": "0.0000",
+                  "dailyReturn": "0.000000000000",
+                  "cumulativeReturn": "0.000000000000",
+                  "returnStartDate": "2026-12-09",
+                  "dailyEstimated": false,
+                  "cumulativeEstimated": false,
+                  "dailyReturnReason": null,
+                  "cumulativeReturnReason": null
+                },
+                {
+                  "valuationDate": "2026-12-14",
+                  "dataGap": false,
+                  "valuationStatus": "COMPLETE",
+                  "revision": 1,
+                  "cashAssets": "998195.00",
+                  "totalMarketValue": "2000.0000",
+                  "totalAssets": "1000195.0000",
+                  "netCapital": "1000000.00",
+                  "totalPnl": "195.0000",
+                  "remainingCost": "1805.0000",
+                  "realizedPnl": "0.0000",
+                  "unrealizedPnl": "195.0000",
+                  "dailyReturn": "0.000195000000",
+                  "cumulativeReturn": "0.000195000000",
+                  "returnStartDate": "2026-12-09",
+                  "dailyEstimated": false,
+                  "cumulativeEstimated": false,
+                  "dailyReturnReason": null,
+                  "cumulativeReturnReason": null
+                },
+                {
+                  "valuationDate": "2026-12-15",
+                  "dataGap": false,
+                  "valuationStatus": "ESTIMATED",
+                  "revision": 2,
+                  "cashAssets": "998195.00",
+                  "totalMarketValue": "2000.0000",
+                  "totalAssets": "1000195.0000",
+                  "netCapital": "1000000.00",
+                  "totalPnl": "195.0000",
+                  "remainingCost": "1805.0000",
+                  "realizedPnl": "0.0000",
+                  "unrealizedPnl": "195.0000",
+                  "dailyReturn": "0.000000000000",
+                  "cumulativeReturn": "0.000195000000",
+                  "returnStartDate": "2026-12-09",
+                  "dailyEstimated": true,
+                  "cumulativeEstimated": true,
+                  "dailyReturnReason": null,
+                  "cumulativeReturnReason": null
+                },
+                {
+                  "valuationDate": "2026-12-16",
+                  "dataGap": false,
+                  "valuationStatus": "COMPLETE",
+                  "revision": 2,
+                  "cashAssets": "998195.00",
+                  "totalMarketValue": "2400.0000",
+                  "totalAssets": "1000595.0000",
+                  "netCapital": "1000000.00",
+                  "totalPnl": "595.0000",
+                  "remainingCost": "1805.0000",
+                  "realizedPnl": "0.0000",
+                  "unrealizedPnl": "595.0000",
+                  "dailyReturn": "0.000399922015",
+                  "cumulativeReturn": "0.000595000000",
+                  "returnStartDate": "2026-12-09",
+                  "dailyEstimated": true,
+                  "cumulativeEstimated": true,
+                  "dailyReturnReason": null,
+                  "cumulativeReturnReason": null
+                }
+              ]
+            },
+            "message": "success"
+          },
+          {
+            "code": 0,
+            "data": {
+              "startDate": "2026-12-09",
+              "endDate": "2026-12-18",
+              "points": [
+                {
+                  "valuationDate": "2026-12-09",
+                  "dataGap": false,
+                  "valuationStatus": "COMPLETE",
+                  "revision": 1,
+                  "cashAssets": "1000000.00",
+                  "totalMarketValue": "0.0000",
+                  "totalAssets": "1000000.0000",
+                  "netCapital": "1000000.00",
+                  "totalPnl": "0.0000",
+                  "remainingCost": "0.0000",
+                  "realizedPnl": "0.0000",
+                  "unrealizedPnl": "0.0000",
+                  "dailyReturn": null,
+                  "cumulativeReturn": null,
+                  "returnStartDate": "2026-12-09",
+                  "dailyEstimated": false,
+                  "cumulativeEstimated": false,
+                  "dailyReturnReason": null,
+                  "cumulativeReturnReason": null
+                },
+                {
+                  "valuationDate": "2026-12-11",
+                  "dataGap": false,
+                  "valuationStatus": "COMPLETE",
+                  "revision": 1,
+                  "cashAssets": "1000000.00",
+                  "totalMarketValue": "0.0000",
+                  "totalAssets": "1000000.0000",
+                  "netCapital": "1000000.00",
+                  "totalPnl": "0.0000",
+                  "remainingCost": "0.0000",
+                  "realizedPnl": "0.0000",
+                  "unrealizedPnl": "0.0000",
+                  "dailyReturn": "0.000000000000",
+                  "cumulativeReturn": null,
+                  "returnStartDate": "2026-12-09",
+                  "dailyEstimated": true,
+                  "cumulativeEstimated": false,
+                  "dailyReturnReason": null,
+                  "cumulativeReturnReason": "RETURN_OUT_OF_RANGE"
+                },
+                {
+                  "valuationDate": "2026-12-14",
+                  "dataGap": false,
+                  "valuationStatus": "COMPLETE",
+                  "revision": 1,
+                  "cashAssets": "998195.00",
+                  "totalMarketValue": "2000.0000",
+                  "totalAssets": "1000195.0000",
+                  "netCapital": "1000000.00",
+                  "totalPnl": "195.0000",
+                  "remainingCost": "1805.0000",
+                  "realizedPnl": "0.0000",
+                  "unrealizedPnl": "195.0000",
+                  "dailyReturn": "0.000195000000",
+                  "cumulativeReturn": "0.000195000000",
+                  "returnStartDate": "2026-12-09",
+                  "dailyEstimated": false,
+                  "cumulativeEstimated": false,
+                  "dailyReturnReason": null,
+                  "cumulativeReturnReason": null
+                },
+                {
+                  "valuationDate": "2026-12-15",
+                  "dataGap": false,
+                  "valuationStatus": "UNAVAILABLE",
+                  "revision": 3,
+                  "cashAssets": "998195.00",
+                  "totalMarketValue": null,
+                  "totalAssets": null,
+                  "netCapital": "1000000.00",
+                  "totalPnl": null,
+                  "remainingCost": "1805.0000",
+                  "realizedPnl": "0.0000",
+                  "unrealizedPnl": null,
+                  "dailyReturn": null,
+                  "cumulativeReturn": null,
+                  "returnStartDate": null,
+                  "dailyEstimated": false,
+                  "cumulativeEstimated": false,
+                  "dailyReturnReason": null,
+                  "cumulativeReturnReason": null
+                },
+                {
+                  "valuationDate": "2026-12-16",
+                  "dataGap": false,
+                  "valuationStatus": "COMPLETE",
+                  "revision": 3,
+                  "cashAssets": "998195.00",
+                  "totalMarketValue": "2400.0000",
+                  "totalAssets": "1000595.0000",
+                  "netCapital": "1000000.00",
+                  "totalPnl": "595.0000",
+                  "remainingCost": "1805.0000",
+                  "realizedPnl": "0.0000",
+                  "unrealizedPnl": "595.0000",
+                  "dailyReturn": null,
+                  "cumulativeReturn": null,
+                  "returnStartDate": "2026-12-16",
+                  "dailyEstimated": false,
+                  "cumulativeEstimated": false,
+                  "dailyReturnReason": null,
+                  "cumulativeReturnReason": null
+                }
+              ]
+            },
+            "message": "success"
+          }
+        ]
+      },
+      "RealizedPnlResult": {
+        "type": "object",
+        "required": [
+          "code",
+          "message",
+          "data"
+        ],
+        "properties": {
+          "code": {
+            "const": 0
+          },
+          "message": {
+            "type": "string"
+          },
+          "data": {
+            "$ref": "#/components/schemas/RealizedPnlPage"
+          }
+        },
+        "additionalProperties": false,
+        "examples": [
+          {
+            "code": 0,
+            "message": "success",
+            "data": {
+              "page": 1,
+              "pageSize": 20,
+              "total": 1,
+              "items": [
+                {
+                  "executionId": "3",
+                  "orderId": "4",
+                  "securityId": "2",
+                  "securityCode": "600000",
+                  "securityName": "样例证券",
+                  "marketTradeDate": "2026-12-14",
+                  "confirmedAt": "2026-12-14T17:00:00+08:00",
+                  "accountingEventAt": "2026-12-14T17:00:00.000001+08:00",
+                  "executionPrice": "12.0000",
+                  "executionQuantity": "100",
+                  "executionAmount": "1200.00",
+                  "commission": "5.00",
+                  "sellNetAmount": "1195.00",
+                  "allocatedSellCost": "1002.5000",
+                  "realizedPnl": "192.5000",
+                  "allocationSource": "PERSISTED"
+                }
+              ]
+            }
+          }
+        ]
+      },
+      "AllocationResult": {
+        "type": "object",
+        "required": [
+          "code",
+          "message",
+          "data"
+        ],
+        "properties": {
+          "code": {
+            "const": 0
+          },
+          "message": {
+            "type": "string"
+          },
+          "data": {
+            "$ref": "#/components/schemas/Allocation"
+          }
+        },
+        "additionalProperties": false,
+        "examples": [
+          {
+            "code": 0,
+            "data": {
+              "valuationDate": "2026-12-16",
+              "valuationStatus": "COMPLETE",
+              "totalAssets": "2400.0000",
+              "cashAssets": "0.00",
+              "cashRatio": "0.000000000000",
+              "items": [
+                {
+                  "securityId": "401",
+                  "securityCode": "600001",
+                  "securityName": "样例证券1",
+                  "marketValue": "2400.0000",
+                  "ratio": "1.000000000000",
+                  "valuationStatus": "COMPLETE",
+                  "priceDate": "2026-12-16",
+                  "valuationReason": null
+                }
+              ],
+              "allocationComplete": true,
+              "unpricedPositionCount": 0
+            },
+            "message": "success"
+          },
+          {
+            "code": 0,
+            "data": {
+              "valuationDate": "2026-12-18",
+              "valuationStatus": "COMPLETE",
+              "totalAssets": "0.0000",
+              "cashAssets": "0.00",
+              "cashRatio": null,
+              "items": [],
+              "allocationComplete": false,
+              "unpricedPositionCount": 0
+            },
+            "message": "success"
+          },
+          {
+            "code": 0,
+            "data": {
+              "valuationDate": "2026-12-14",
+              "valuationStatus": "PARTIAL",
+              "totalAssets": null,
+              "cashAssets": "997285.00",
+              "cashRatio": null,
+              "items": [
+                {
+                  "securityId": "401",
+                  "securityCode": "600001",
+                  "securityName": "样例证券1",
+                  "marketValue": null,
+                  "ratio": null,
+                  "valuationStatus": "UNAVAILABLE",
+                  "priceDate": null,
+                  "valuationReason": "BAR_MISSING"
+                },
+                {
+                  "securityId": "402",
+                  "securityCode": "600002",
+                  "securityName": "样例证券2",
+                  "marketValue": null,
+                  "ratio": null,
+                  "valuationStatus": "UNAVAILABLE",
+                  "priceDate": null,
+                  "valuationReason": "BAR_MISSING"
+                },
+                {
+                  "securityId": "403",
+                  "securityCode": "600003",
+                  "securityName": "样例证券3",
+                  "marketValue": "1000.0000",
+                  "ratio": null,
+                  "valuationStatus": "COMPLETE",
+                  "priceDate": "2026-12-14",
+                  "valuationReason": null
+                }
+              ],
+              "allocationComplete": false,
+              "unpricedPositionCount": 2
+            },
+            "message": "success"
+          }
+        ]
+      }
+    },
+    "responses": {
+      "Unauthorized": {
+        "description": "Missing or invalid JWT cookie",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ResultError"
+            }
+          }
+        }
+      },
+      "BadRequest": {
+        "description": "Invalid request parameter",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ResultError"
+            }
+          }
+        }
+      },
+      "AccountMissing": {
+        "description": "Authenticated user has no account",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ResultError"
+            }
+          }
+        }
+      },
+      "FundsMissing": {
+        "description": "Fund account is not initialized",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ResultError"
+            }
+          }
+        }
+      }
+    }
+  }
+}

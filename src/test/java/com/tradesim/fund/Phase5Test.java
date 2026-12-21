@@ -518,4 +518,254 @@ class Phase5Test extends OrderFixture {
         state(id,"FILLED");
         clean();
     }
+
+    @Autowired com.tradesim.portfolio.PortfolioQueryService portfolio;
+
+    @Test void portfolioHttp() throws Exception {
+        String cookie=login(a), path="/portfolio/";
+        for (String ep:List.of("summary","positions","realized-pnl")) {
+            expect(request(path+ep,null,null,null,null),401,1006);
+            for (var arg:List.of("accountId=1","userId=1","sort=invalid"))
+                expect(request(path+ep+"?"+arg,cookie,null,null,null),400,1001);
+        }
+        expect(request(path+"realized-pnl?startDate=2026-01-02&endDate=2026-01-01",cookie,null,null,null),400,1001);
+        expect(request(path+"positions?page=99999999999",cookie,null,null,null),400,1001);
+        assertEquals("1000000.0000",get(path+"summary",cookie).path("totalAssets").asString());
+        submit(false,200,"10",key());
+        assertEquals("2005.00",get(path+"summary",cookie).path("frozenBalance").asString());
+        bar("9","9",1,0);
+        success();
+        matching.matchTradeDate(TARGET);
+        assertEquals("UNAVAILABLE",get(path+"summary",cookie).path("valuationStatus").asString());
+        jdbc.update("UPDATE security_daily_bar SET adjustment_flag='3' WHERE security_id=?",security);
+        var summary=get(path+"summary",cookie);
+        var positions=get(path+"positions?securityId="+security,cookie);
+        System.out.println("P001 "+summary);
+        System.out.println("P002 "+positions);
+        assertEquals("999995.0000",summary.path("totalAssets").asString());
+        // Independent check against raw ledger, fill and bar. No production calculation helper.
+        var cash=jdbc.queryForObject("""
+            SELECT SUM(CASE WHEN flow_type IN ('INIT','DEPOSIT','WITHDRAW') THEN amount
+                WHEN flow_type='BUY_SETTLEMENT' THEN -settlement_amount
+                WHEN flow_type='SELL_SETTLEMENT' THEN settlement_amount ELSE 0 END)
+            FROM fund_flow WHERE account_id=?
+            """,java.math.BigDecimal.class,a.accountId());
+        var value=jdbc.queryForObject("""
+            SELECT p.total_quantity*b.close_price FROM trade_position p JOIN security_daily_bar b
+              ON p.security_id=b.security_id WHERE p.account_id=? AND b.trade_date=? AND b.adjustment_flag='3'
+            """,java.math.BigDecimal.class,a.accountId(),TARGET);
+        var rawCost=jdbc.queryForObject("SELECT SUM(amount+commission) FROM trade_execution WHERE account_id=? AND side='BUY'",
+                java.math.BigDecimal.class,a.accountId());
+        assertEquals(cash.add(value).setScale(4).toPlainString(),summary.path("totalAssets").asString());
+        assertEquals(value.subtract(rawCost).setScale(4).toPlainString(),summary.path("unrealizedPnl").asString());
+        assertEquals(value.toPlainString(),positions.at("/page/items/0/marketValue").asString());
+        assertTrue(summary.path("dailyReturn").isNull());
+        assertEquals("200",positions.at("/page/items/0/lockedQuantity").asString());
+        assertEquals("-5.0000",positions.at("/page/items/0/unrealizedPnl").asString());
+        assertEquals(0,get(path+"positions?page=2147483647",cookie).at("/page/items").size());
+        for (var state:List.of("RUNNING","FAILED","PARTIAL")) {
+            log(state);
+            assertEquals("SYNC_INCOMPLETE",get(path+"positions",cookie).at("/page/items/0/valuationReason").asString());
+        }
+        success();
+        at(RELEASE+"T10:00");
+        unlock.releaseDue(RELEASE);
+        sell(100);
+        assertEquals("100",get(path+"positions",cookie).at("/page/items/0/frozenQuantity").asString());
+        market(sale,"12","13");
+        matching.matchTradeDate(sale);
+        assertEquals("292.5000",get(path+"summary",cookie).path("realizedPnl").asString());
+        at(sale.plusDays(1)+"T10:00");
+        sell(100);
+        market(sale.plusDays(2),"12","12");
+        matching.matchTradeDate(sale.plusDays(2));
+        var sales=get(path+"realized-pnl?pageSize=1&startDate="+sale.plusDays(1),cookie);
+        System.out.println("P004 "+sales);
+        assertEquals(1,sales.path("total").asInt());
+        assertEquals("902.5000",sales.at("/items/0/allocatedSellCost").asString());
+        assertEquals(0,get(path+"positions",cookie).at("/page/total").asInt());
+        var other=login(openFundedAccount());
+        assertEquals(0,get(path+"realized-pnl?securityId="+security,other).path("total").asInt());
+        assertEquals(0,count("fund_flow WHERE accounting_event_at IS NULL"));
+        assertEquals(0,count("trade_execution e JOIN fund_flow f ON e.order_id=f.order_id WHERE f.flow_type<>'ORDER_FREEZE' AND (e.accounting_event_at IS NULL OR e.accounting_event_at<>f.accounting_event_at)"));
+        fundService.withdraw(a.userId(),"1000585",key());
+        accountService.closeAccount(a.userId());
+        assertEquals("-585.00",get(path+"summary",cookie).path("netCapital").asString());
+        assertEquals(2,get(path+"realized-pnl",cookie).path("total").asInt());
+        clean();
+        jdbc.update("UPDATE trade_execution SET allocated_sell_cost=NULL WHERE account_id=? AND side='SELL'",a.accountId());
+        expect(request(path+"summary",cookie,null,null,null),500,1099);
+    }
+
+    @ParameterizedTest @ValueSource(strings={"deposit","withdraw","buy","sell","price","unlock"})
+    void portfolioConsistentRead(String op) throws Exception {
+        if (op.equals("sell")) {
+            held(100);
+            sell(100);
+            market(sale,"12","12");
+        } else if (op.equals("buy")) {
+            create();
+            bar("9","9",1,0);
+            success();
+        } else {
+            buyFill(100);
+            if (op.equals("unlock")) at(RELEASE+"T10:00");
+        }
+        jdbc.update("UPDATE security_daily_bar SET adjustment_flag='3' WHERE security_id=?",security);
+        assertTrue(org.springframework.aop.support.AopUtils.isAopProxy(portfolio));
+        java.util.function.Supplier<Object> read=()->op.equals("unlock")?
+                portfolio.positions(a.userId(),new com.tradesim.pojo.PortfolioQuery(1,20,null)):portfolio.summary(a.userId());
+        var initial=read.get();
+        var entered=new CountDownLatch(1);
+        var resume=new CountDownLatch(1);
+        var pending=pool.submit(()->{
+            var connection=new AtomicReference<Connection>();
+            probe.hook.set((sql,c)->{
+                if(connection.compareAndSet(null,c)){
+                    assertEquals(Connection.TRANSACTION_REPEATABLE_READ,c.getTransactionIsolation());
+                    assertTrue(c.isReadOnly());
+                    assertFalse(c.getAutoCommit());
+                    entered.countDown();
+                    assertTrue(resume.await(12,SECONDS));
+                }
+                assertSame(connection.get(),c);
+            });
+            try{return read.get();} finally{probe.hook.remove();}
+        });
+        try {
+            assertTrue(entered.await(6,SECONDS));
+            switch(op) {
+                case "deposit" -> fundService.deposit(a.userId(),"100",key());
+                case "withdraw" -> fundService.withdraw(a.userId(),"100",key());
+                case "buy" -> matching.matchTradeDate(TARGET);
+                case "sell" -> matching.matchTradeDate(sale);
+                case "unlock" -> unlock.releaseDue(RELEASE);
+                case "price" -> {
+                    var revised=barMapper.findByKey(security,TARGET);
+                    revised.setClosePrice(java.math.BigDecimal.TEN);
+                    revised.setHighPrice(java.math.BigDecimal.TEN);
+                    barMapper.upsert(revised);
+                }
+            }
+        } finally {resume.countDown();}
+        assertEquals(initial,pending.get(15,SECONDS));
+        assertNotEquals(initial,read.get());
+        clean();
+    }
+
+    @Autowired org.springframework.core.env.Environment testEnvironment;
+    @Autowired com.tradesim.market.mapper.SecurityDailyBarMapper barMapper;
+
+    @Test void portfolioAuthorization() throws Exception {
+        var user=createUser();
+        String cookie=login(new Fixture(user,0));
+        String path="/portfolio/summary";
+        String expired=cookie.substring(0,cookie.indexOf('=')+1)+
+                com.tradesim.user.auth.ExpiredPortfolioToken.issue(testEnvironment,user.id());
+        expect(request(path,expired,null,null,null),401,1007);
+        expect(request(path,cookie,null,null,null),404,2002);
+        openAccount(user);
+        expect(request(path,cookie,null,null,null),409,2004);
+        expect(request("/auth/logout",cookie,"{}",null,null),200,0);
+        expect(request(path,cookie,null,null,null),401,1007);
+        var active=login(a);
+        jdbc.update("UPDATE sys_user SET status='DISABLED' WHERE id=?",a.userId());
+        expect(request(path,active,null,null,null),403,1005);
+    }
+
+    @Test void portfolioCutoff() throws Exception {
+        var early=DAY.atTime(14,59,59,900000000);
+        var late=DAY.atTime(15,0,1);
+        var id=key();
+        probe.eventClock.set(early);
+        try {
+            race(()->fundService.deposit(a.userId(),"10",id),()->{
+                probe.hook.set((sql,c)->{});
+                try{fundService.withdraw(a.userId(),"1",key());}finally{probe.hook.remove();}
+            },"trade_account",()->probe.eventClock.set(late));
+            probe.hook.set((sql,c)->{});
+            fundService.deposit(a.userId(),"10",id);
+            fundService.deposit(a.userId(),"2",key());
+            var times=jdbc.queryForList("SELECT accounting_event_at FROM fund_flow WHERE account_id=? AND flow_type<>'INIT' ORDER BY id",LocalDateTime.class,a.accountId());
+            assertEquals(List.of(early,late,late),times);
+            assertEquals("1000011.00",portfolio.summary(a.userId()).cashAssets());
+            clean();
+        } finally {probe.eventClock.set(null);probe.hook.remove();}
+    }
+
+    @ParameterizedTest @ValueSource(ints={1,2})
+    void portfolioRefundRollback(int stage)throws Exception {
+        long order=create();
+        bar("9","9",1,0);
+        success();
+        var inserted=new AtomicInteger();
+        try(var observer=jdbc.getDataSource().getConnection()){
+            var before=readBack(observer);
+            probe.hook.set((sql,c)->{
+                if(sql.startsWith("insert into fund_flow") && inserted.incrementAndGet()==stage)
+                    try(var st=c.createStatement()){st.execute("SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='posting'");}
+            });
+            assertThrows(org.springframework.dao.DataAccessException.class,()->match(order));
+            probe.hook.remove();
+            assertEquals(stage,inserted.get());
+            assertEquals(before,readBack(observer));
+        }
+        var early=DAY.atTime(14,59,59,999999000);
+        probe.eventClock.set(early);
+        probe.hook.set((sql,c)->{if(sql.startsWith("insert into trade_execution"))probe.eventClock.set(DAY.atTime(15,0,1));});
+        try {match(order);match(order);} finally{probe.hook.remove();probe.eventClock.set(null);}
+        assertEquals(List.of(early,early),jdbc.queryForList("SELECT accounting_event_at FROM fund_flow WHERE order_id=? AND flow_type<>'ORDER_FREEZE'",LocalDateTime.class,order));
+        assertEquals(early,jdbc.queryForObject("SELECT accounting_event_at FROM trade_execution WHERE order_id=?",LocalDateTime.class,order));
+        clean();
+    }
+
+    @Test void portfolioParallelSecurities() throws Exception {
+        String code="601"+String.format("%03d",ThreadLocalRandom.current().nextInt(1000));
+        if(count("security WHERE code='"+code+"'")>0)code="602000";
+        jdbc.update("INSERT INTO security(code,name,exchange,board,security_type,listing_status,current_st_status,st_status_date) VALUES (?,'order_fixture','SSE','MAIN','STOCK','LISTED','NORMAL',?)",code,DAY);
+        long other=jdbc.queryForObject("SELECT id FROM security WHERE code=?",Long.class,code);
+        try {
+            long one=create();
+            long two=Long.parseLong(orders.submit(a.userId(),a.accountId(),key(),OrderRules.input(""+other,"10",100)).order().orderId());
+            bar("9","9",1,0);
+            jdbc.update("INSERT INTO security_daily_bar(security_id,trade_date,open_price,high_price,low_price,close_price,volume,amount,trade_status,is_st,adjustment_flag) VALUES(?,?,10,10,10,10,100,1000,1,1,'3')",other,TARGET);
+            jdbc.update("UPDATE security_daily_bar SET is_st=0 WHERE security_id=?",other);
+            success();
+            race(()->match(one),()->match(two));
+            var result=portfolio.summary(a.userId());
+            assertEquals("PARTIAL",result.valuationStatus());
+            assertNull(result.totalAssets());
+            assertEquals("1000.0000",result.knownMarketValue());
+            jdbc.update("UPDATE security_daily_bar SET adjustment_flag='3',is_st=1 WHERE security_id=?",security);
+            assertEquals("999990.0000",portfolio.summary(a.userId()).totalAssets());
+            assertEquals(2,portfolio.positions(a.userId(),new com.tradesim.pojo.PortfolioQuery(1,1,null)).page().total());
+            clean();
+        } finally {cleanupSecurity(other);}
+    }
+
+    @Test void portfolioMatchAgainstClose() throws Exception {
+        held(100);
+        long order=sell(100);
+        market(sale,"12","12");
+        race(()->match(order),()->assertNotNull(error(()->accountService.closeAccount(a.userId()))));
+        assertEquals("ACTIVE",accountStatus(a.accountId()));
+        state(order,"FILLED");
+        assertEquals("290.0000",portfolio.summary(a.userId()).realizedPnl());
+        clean();
+    }
+
+    @Test void portfolioDatabaseFailure() throws Exception {
+        var cookie=login(a);
+        var fired=new AtomicBoolean();
+        probe.http.set((sql,c)->{
+            if(sql.contains("from portfolio_legacy_sell_cost_watermark")){
+                fired.set(true);
+                try(var st=c.createStatement()){st.execute("SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='portfolio read'");}
+            }
+        });
+        try{expect(request("/portfolio/summary",cookie,null,null,null),500,1099);}
+        finally{probe.http.set(null);}
+        assertTrue(fired.get());
+        assertEquals("1000000.0000",get("/portfolio/summary",cookie).path("totalAssets").asString());
+    }
 }

@@ -160,6 +160,7 @@ class MarketDataSyncTransactionTest {
             assertEquals(0, reader.queryForObject("SELECT is_trading_day FROM market_trade_calendar WHERE calendar_date=?",
                     Integer.class, B));
             assertBar(reader, actual, A, "10.1234", 1);
+            assertEquals("3",reader.queryForObject("SELECT adjustment_flag FROM security_daily_bar WHERE security_id=? AND trade_date=?",String.class,actual,A));
             assertSt(reader, actual, "ST", A);
             return actual;
         });
@@ -359,7 +360,7 @@ class MarketDataSyncTransactionTest {
 
     private List<ImportUnitResult> runSnapshot() {
         var stock = sync.syncStockBasic();
-        assertStats(stock, true, 9068, 5567, 0, 3501, null);
+        assertStats(stock, true, 9079, 5567, 0, 3512, null);
         var dates = sync.syncTradeCalendar(SNAPSHOT_START, SNAPSHOT_END);
         assertStats(dates, true, 342, 342, 0, 0, null);
         var bars = sync.syncDaily(SNAPSHOT_END);
@@ -401,7 +402,7 @@ class MarketDataSyncTransactionTest {
         assertEquals(225, state.calendar().stream().filter(row -> ((Number) row.get("is_trading_day")).intValue() == 1).count());
         assertEquals(Map.of("SSE MAIN", 1846L, "SSE STAR", 622L, "SZSE MAIN", 1644L, "SZSE CHINEXT", 1455L),
                 state.stocks().stream().collect(Collectors.groupingBy(row -> row.get("exchange") + " " + row.get("board"), Collectors.counting())));
-        assertEquals(Map.of("LISTED", 5223L, "DELISTED", 344L),
+        assertEquals(Map.of("LISTED", 5222L, "DELISTED", 345L),
                 state.stocks().stream().collect(Collectors.groupingBy(row -> row.get("listing_status"), Collectors.counting())));
         assertEquals(Map.of("NORMAL", 5032L, "ST", 192L, "UNKNOWN", 343L),
                 state.stocks().stream().collect(Collectors.groupingBy(row -> row.get("current_st_status"), Collectors.counting())));
@@ -730,5 +731,24 @@ class MarketDataSyncTransactionTest {
             }
             return result;
         }
+    }
+
+    @Test void portfolioRejectsAdjustedPrices() throws IOException {
+        reserve(Set.of(sse(ONE)),List.of(A));
+        give(STOCK,stock(ONE,"测试证券","1"));
+        assertTrue(sync.syncStockBasic().committed());
+        String good=bar(A,"sh."+ONE,"10.0000","null");
+        for(String flag:List.of("1","2","x","")){
+            give(dailyFile(A),good.replace("\"adjustflag\":\"3\"","\"adjustflag\":\""+flag+"\""));
+            assertStats(sync.syncDaily(A),true,1,0,1,0,null);
+        }
+        give(dailyFile(A),good);
+        assertStats(sync.syncDaily(A),true,1,1,0,0,null);
+        long id=findId(jdbc,sse(ONE));
+        jdbc.update("UPDATE security_daily_bar SET adjustment_flag=NULL WHERE security_id=?",id);
+        assertNull(jdbc.queryForObject("SELECT adjustment_flag FROM security_daily_bar WHERE security_id=?",String.class,id));
+        give(dailyFile(A),bar(A,"sh."+ONE,"11.0000","null"));
+        assertStats(sync.syncDaily(A),true,1,1,0,0,null);
+        assertEquals(1,count(jdbc,"SELECT COUNT(*) FROM security_daily_bar WHERE security_id=? AND adjustment_flag='3' AND close_price=11",id));
     }
 }

@@ -41,11 +41,11 @@ public interface SecurityDailyBarMapper {
     @Insert("""
         INSERT INTO security_daily_bar
             (security_id, trade_date, open_price, high_price, low_price, close_price,
-             pre_close_price, volume, amount, change_percent, trade_status, is_st, data_source)
+             pre_close_price, volume, amount, change_percent, trade_status, is_st, data_source, adjustment_flag)
         VALUES
             (#{securityId}, #{tradeDate}, #{openPrice}, #{highPrice}, #{lowPrice}, #{closePrice},
              #{preClosePrice,jdbcType=DECIMAL}, #{volume}, #{amount}, #{changePercent,jdbcType=DECIMAL},
-             #{tradeStatus}, #{isSt,jdbcType=TINYINT}, #{dataSource}) AS incoming
+             #{tradeStatus}, #{isSt,jdbcType=TINYINT}, #{dataSource}, #{adjustmentFlag,jdbcType=CHAR}) AS incoming
         ON DUPLICATE KEY UPDATE
             open_price = incoming.open_price,
             high_price = incoming.high_price,
@@ -57,6 +57,7 @@ public interface SecurityDailyBarMapper {
             change_percent = incoming.change_percent,
             trade_status = incoming.trade_status,
             is_st = incoming.is_st,
+            adjustment_flag = incoming.adjustment_flag,
             data_source = incoming.data_source
         """)
     int upsert(SecurityDailyBar bar);

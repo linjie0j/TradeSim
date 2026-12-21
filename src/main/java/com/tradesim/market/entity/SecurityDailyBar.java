@@ -14,6 +14,7 @@ import java.time.LocalDateTime;
 public class SecurityDailyBar {
 
     private Long securityId;
+    private String adjustmentFlag;
     private LocalDate tradeDate;
     private BigDecimal openPrice;
     private BigDecimal highPrice;

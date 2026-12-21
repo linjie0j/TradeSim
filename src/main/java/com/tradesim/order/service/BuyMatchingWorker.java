@@ -64,6 +64,7 @@ public class BuyMatchingWorker {
         var fill = new Execution();
         fill.setOrder(order);
         fill.setConfirmed(now);
+        fill.setAccountingEventAt(ledger.eventTime());
         fill.setLogId(bar.getId());
         fill.setPrice(sell ? bar.getOpenPrice().max(order.getOrderPrice())
                 : bar.getOpenPrice().min(order.getOrderPrice()));
@@ -81,16 +82,17 @@ public class BuyMatchingWorker {
             var remaining = total==q ? new BigDecimal("0.0000") :
                     cost.subtract(cost.multiply(BigDecimal.valueOf(q))
                             .divide(BigDecimal.valueOf(total),4,RoundingMode.HALF_UP));
+            fill.setAllocatedSellCost(cost.subtract(remaining));
             check(matching.execute(fill)==1 && fill.getId()!=null,INTERNAL_SERVER_ERROR);
             check(matching.sell(order,remaining)==1,INTERNAL_SERVER_ERROR);
-            ledger.settleSell(fund,order.getId(),fill.getId(),net);
+            ledger.settleSell(fund,order.getId(),fill.getId(),net,fill.getAccountingEventAt());
         } else {
             fill.setReleaseDate(calendar.shareNextDay(day));
             check(fill.getReleaseDate() != null && calendar.complete(day,fill.getReleaseDate()), MISSING_CALENDAR);
             check(matching.execute(fill) == 1 && fill.getId() != null, INTERNAL_SERVER_ERROR);
             int changed = position == null ? matching.createPosition(fill) : matching.increasePosition(fill);
             check(changed == 1 && matching.scheduleRelease(fill) == 1, INTERNAL_SERVER_ERROR);
-            ledger.settleBuy(fund, order.getId(), fill.getId(), order.getFrozenAmount(), fill.getCost());
+            ledger.settleBuy(fund, order.getId(), fill.getId(), order.getFrozenAmount(), fill.getCost(),fill.getAccountingEventAt());
         }
         check(orders.close(account, order.getId(), "FILLED", now) == 1, ORDER_STATE_CONFLICT);
     }
