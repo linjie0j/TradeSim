@@ -1,6 +1,7 @@
 """Collect lossless BaoStock rows into local JSONL files."""
 
 import argparse
+import inspect
 from datetime import date
 import json
 import os
@@ -57,8 +58,19 @@ def write_rows(output, result, operation, required_fields, *, single_page):
         if len(row) != len(fields):
             raise CollectionError(f"{operation} 第 {count} 行字段数为 {len(row)}，应为 {len(fields)}")
         record = {name: None if value == "" else value for name, value in zip(fields, row)}
+        if "adjustflag" in required_fields and record.get("adjustflag") != "3":
+            raise CollectionError(f"{operation} 第 {count} 行 adjustflag 非不复权标记")
         output.write(json.dumps(record, ensure_ascii=False, allow_nan=False) + "\n")
     return count
+
+
+def daily_request(fetch, *, date, adjustflag):
+    # 0.9.4's market-wide endpoint only takes date. Never fabricate its response.
+    if adjustflag != "3":
+        raise CollectionError("仅接受不复权日线")
+    if "adjustflag" in inspect.signature(fetch).parameters:
+        return fetch(date=date, adjustflag=adjustflag)
+    return fetch(date=date)
 
 
 def collect(sdk, operation, parameters, required_fields, destination, *, single_page=False):
@@ -67,7 +79,9 @@ def collect(sdk, operation, parameters, required_fields, destination, *, single_
     try:
         try:
             check_result(sdk.login(), "BaoStock 登录")
-            result = getattr(sdk, operation)(**parameters)
+            fetch = getattr(sdk, operation)
+            result = (daily_request(fetch, adjustflag="3", **parameters)
+                      if operation == "query_daily_history_k_AStock" else fetch(**parameters))
             check_result(result, operation)
             destination.parent.mkdir(parents=True, exist_ok=True)
             with NamedTemporaryFile(

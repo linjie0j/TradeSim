@@ -74,7 +74,7 @@ class CollectorTests(unittest.TestCase):
     def test_daily_keeps_all_fields_and_decimal_text(self):
         fields = (*collector.DAILY_FIELDS, "extra")
         row = dict.fromkeys(fields, "0")
-        row.update(date=DATE, code="sh.600000", open="12.3400", volume="",
+        row.update(adjustflag="3", date=DATE, code="sh.600000", open="12.3400", volume="",
                    amount="9007199254740993.0100", turn="", pctChg="", extra="  ")
         result = response(fields, [list(row.values())])
         self.sdk.query_daily_history_k_AStock.return_value = result
@@ -85,6 +85,25 @@ class CollectorTests(unittest.TestCase):
         path = self.output / "daily" / f"daily_bar_{DATE}.jsonl"
         row.update(volume=None, turn=None, pctChg=None)
         self.assertEqual(json.loads(path.read_text(encoding="utf-8")), row)
+
+    def test_daily_basis(self):
+        def fetch(date, adjustflag):
+            self.assertEqual((DATE, "3"), (date, adjustflag))
+            return True
+        self.assertTrue(collector.daily_request(fetch, date=DATE, adjustflag="3"))
+        for flag in ["1", "2", "", "x", None, "3"]:
+            for status in ["1","0"]:
+                row = dict.fromkeys(collector.DAILY_FIELDS, "0")
+                row.update(tradestatus=status)
+                if flag is None:
+                    del row["adjustflag"]
+                else:
+                    row["adjustflag"] = flag
+                self.sdk.query_daily_history_k_AStock.return_value = response(list(row), [list(row.values())])
+                rc, _, _ = self.run_command("daily", "--date", DATE)
+                self.assertEqual(rc == 0, flag == "3")
+                if flag != "3":
+                    self.assert_no_output()
 
     def test_atomic_replace_after_close_and_logout(self):
         self.stock_path.write_text("original\n", encoding="utf-8")
