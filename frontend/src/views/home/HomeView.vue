@@ -1,4 +1,10 @@
 <script setup>
+import { onMounted } from 'vue'
+import { usePortfolio } from '../../composables/usePortfolio'
+import PortfolioSummary from '../portfolio/PortfolioSummary.vue'
+import QueryState from '../portfolio/QueryState.vue'
+const overview = usePortfolio('summary')
+onMounted(()=>overview.run())
 import { useAuth } from '../../composables/useAuth'
 import { useFund } from '../../composables/useFund'
 import { formatMoney } from '../../utils/money'
@@ -32,46 +38,14 @@ const actions = {
       </el-tag>
     </header>
 
-    <div class="overview-grid">
-      <section class="surface overview-card">
-        <div class="metric-label">当前用户</div>
-        <div class="metric-value">
-          {{ currentUser?.username || '—' }}
-        </div>
-        <div class="metric-note">TradeSim 平台用户</div>
-      </section>
-
-      <section class="surface overview-card">
-        <div class="metric-label">用户角色</div>
-
-        <div class="metric-value">
-          {{ currentUser?.role === 'ADMIN'
-             ? '系统管理员'
-             : '普通投资者' }}
-        </div>
-
-        <div class="metric-note">
-          {{ currentUser?.role }}
-        </div>
-      </section>
-
-      <section class="surface overview-card">
-        <div class="metric-label">用户状态</div>
-
-        <div class="metric-value status-active">
-          {{ currentUser?.status === 'ACTIVE'
-             ? '正常'
-             : '—' }}
-        </div>
-
-        <div class="metric-note">由后端实时验证</div>
-      </section>
-    </div>
+    <QueryState v-if="!['notOpened','uninitialized','closedUninitialized'].includes(state)" :source="overview" @retry="overview.run()">
+      <PortfolioSummary :data="overview.data" compact />
+    </QueryState>
 
     <section class="surface account-panel">
       <h2>模拟证券账户与资金</h2>
       <p>
-        <RouterLink to="/trade">模拟交易</RouterLink>
+        <RouterLink v-if="state==='active'" to="/trade">模拟交易</RouterLink>
         <RouterLink class="account-link" to="/orders">查询委托</RouterLink>
         <span v-if="balances" class="muted"> · 冻结 {{ formatMoney(balances.frozenBalance) }} 元</span>
       </p>

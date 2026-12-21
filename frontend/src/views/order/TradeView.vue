@@ -209,7 +209,7 @@ async function send() {
 <template>
   <div class="trade">
     <header class="page-heading">
-      <div><div class="eyebrow">LIMIT ORDER</div><h1>模拟交易</h1></div>
+      <div><div class="eyebrow">LIMIT ORDER</div><h1>模拟交易</h1><RouterLink style="font-size:13px" to="/portfolio">资产总览 →</RouterLink></div>
       <RouterLink to="/orders">查看委托记录 →</RouterLink>
     </header>
     <el-alert v-if="notice || storageError" :title="storageError || notice" type="error" :closable="false" />

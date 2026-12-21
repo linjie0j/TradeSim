@@ -40,7 +40,7 @@ onUnmounted(start)
 </script>
 
 <template>
-  <h1>成交记录</h1>
+  <h1>成交记录</h1><RouterLink style="font-size:13px" to="/portfolio?tab=realized">查看已实现盈亏 →</RouterLink>
   <el-card shadow="never">
     <form @submit.prevent="load()">
       <el-input v-model.trim="filters.securityId" clearable placeholder="证券 ID" maxlength="19" />

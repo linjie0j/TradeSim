@@ -39,7 +39,7 @@ onUnmounted(start)
 </script>
 
 <template>
-  <h1>证券持仓</h1>
+  <h1>证券持仓</h1><RouterLink style="font-size:13px" to="/portfolio">查看持仓盈亏 →</RouterLink>
   <el-card shadow="never">
     <form @submit.prevent="load()">
       <el-input v-model.trim="filters.securityId" clearable placeholder="证券 ID" maxlength="19" />

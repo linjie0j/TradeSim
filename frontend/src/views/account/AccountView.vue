@@ -90,7 +90,7 @@ function formatTime(value) {
   <div class="account-page">
     <header class="page-heading">
       <div>
-        <h1>模拟证券账户</h1>
+        <h1>模拟证券账户</h1><RouterLink style="font-size:13px" to="/portfolio">资产总览 →</RouterLink>
         <p>查看账户信息及办理开户、改名和销户。</p>
       </div>
     </header>

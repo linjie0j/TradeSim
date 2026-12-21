@@ -28,6 +28,11 @@ const router = createRouter({
           }
         },
         {
+          path: 'portfolio', name: 'portfolio',
+          component: () => import('../views/portfolio/PortfolioView.vue'),
+          meta: { title: '资产总览' }
+        },
+        {
           path: 'account',
           name: 'account',
           component: () => import('../views/account/AccountView.vue'),

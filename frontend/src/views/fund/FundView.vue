@@ -74,7 +74,7 @@ function confirm() {
   <div class="fund-page">
     <header class="page-heading">
       <div>
-        <h1>资金管理</h1>
+        <h1>资金管理</h1><RouterLink style="font-size:13px" to="/portfolio">资产总览 · 资金余额仅含现金，总资产还包括证券市值 →</RouterLink>
         <p>查看模拟资金、办理转入转出并查询资金流水。</p>
       </div>
       <RouterLink class="account-link" :to="{ name: 'account' }">证券账户</RouterLink>

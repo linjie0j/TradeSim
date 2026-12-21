@@ -130,7 +130,7 @@ onScopeDispose(() => { disposed = true; clearInterval(timer); version++; detailV
 <template>
   <div class="orders">
     <header class="page-heading">
-      <div><div class="eyebrow">ORDERS</div><h1>交易委托</h1></div>
+      <div><div class="eyebrow">ORDERS</div><h1>交易委托</h1><RouterLink style="font-size:13px" to="/portfolio">资产总览 →</RouterLink></div>
       <RouterLink to="/trade"><el-button type="primary">模拟交易</el-button></RouterLink>
     </header>
     <p v-if="balances" class="muted">可用 {{ formatMoney(balances.availableBalance) }} 元 · 冻结 {{ formatMoney(balances.frozenBalance) }} 元</p>

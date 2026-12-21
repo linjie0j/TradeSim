@@ -26,6 +26,7 @@ const {
   clearUser
 } = useAuth()
 
+const folded = ref(false)
 const logoutVisible = ref(false)
 const loggingOut = ref(false)
 const logoutError = ref('')
@@ -137,7 +138,7 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <div class="workspace">
+  <div class="workspace" :class="{ folded }">
     <aside class="sidebar">
       <div class="brand">
         <img class="logo" src="/logo.webp" alt="" />
@@ -155,6 +156,10 @@ onUnmounted(() => {
           <span class="nav-mark">首</span>
           <span>首页概览</span>
         </RouterLink>
+        <RouterLink class="nav-item" to="/portfolio">
+          <span class="nav-mark">览</span><span>资产总览</span>
+        </RouterLink>
+
 
         <div class="nav-heading">证券业务</div>
 
@@ -204,13 +209,14 @@ onUnmounted(() => {
       </nav>
 
       <div class="sidebar-footer">
-        <div class="version-label">TradeSim v0.9.0</div>
+        <div class="version-label">TradeSim v0.10.0</div>
         <div>证券模拟交易平台</div>
       </div>
     </aside>
 
     <section class="workspace-main">
       <header class="topbar">
+        <button class="nav-toggle" :aria-label="folded?'展开菜单':'收起菜单'" @click="folded=!folded">☰</button>
         <div class="breadcrumb">
           TradeSim
           <span>/</span>
@@ -578,5 +584,21 @@ onUnmounted(() => {
   .header-actions {
     gap: 4px;
   }
+}
+
+.nav-toggle{display:none}
+@media(min-width:901px){
+  .folded{grid-template-columns:minmax(0,1fr)}
+  .folded .sidebar{display:none}
+  .nav-toggle{display:block;border:0;color:#456080;background:transparent;font-size:18px;cursor:pointer;padding:6px 12px 6px 0}
+  .breadcrumb{margin-right:auto}
+}
+@media(max-width:600px){
+  .breadcrumb{display:none}
+  .header-actions{width:100%;justify-content:space-between;min-width:0}
+  .user-link{min-width:0;overflow:hidden;white-space:nowrap}
+  .navigation{overflow-x:auto;min-width:0}
+  .sidebar{min-width:0}
+  .topbar{min-height:48px;padding:0 14px}
 }
 </style>
