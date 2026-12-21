@@ -111,7 +111,7 @@ class MarketSnapshotPersistenceTest {
                 assertNull(daily.put(value.source().code(), value));
             }
         });
-        assertEquals(Map.of(VALID, 5567, FILTERED, 3501), stockCounts);
+        assertEquals(Map.of(VALID, 5567, FILTERED, 3512), stockCounts);
         assertEquals(Map.of(VALID, 342), dayCounts);
         assertEquals(Map.of(VALID, 5224, FILTERED, 1), barCounts);
         System.out.printf("SOURCE stock=%s calendar=%s daily=%s%n", stockCounts, dayCounts, barCounts);
@@ -226,7 +226,7 @@ class MarketSnapshotPersistenceTest {
         var listings = stockRows.stream().collect(Collectors.groupingBy(Security::getListingStatus, Collectors.counting()));
         var st = stockRows.stream().collect(Collectors.groupingBy(Security::getCurrentStStatus, Collectors.counting()));
         assertEquals(Map.of("SSE MAIN", 1846L, "SSE STAR", 622L, "SZSE MAIN", 1644L, "SZSE CHINEXT", 1455L), boards);
-        assertEquals(Map.of("LISTED", 5223L, "DELISTED", 344L), listings);
+        assertEquals(Map.of("LISTED", 5222L, "DELISTED", 345L), listings);
         assertEquals(Map.of("NORMAL", 5032L, "ST", 192L, "UNKNOWN", 343L), st);
         var dayFlags = stored.days().values().stream().collect(
                 Collectors.groupingBy(MarketTradeCalendar::getIsTradingDay, Collectors.counting()));

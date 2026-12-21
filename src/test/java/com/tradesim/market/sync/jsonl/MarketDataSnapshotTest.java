@@ -105,9 +105,9 @@ class MarketDataSnapshotTest {
         System.out.println("DAILY counts=" + dailyCounts + " flags=" + dailyFlags);
         System.out.println("REASONS " + reasons + " BASELINE DIFFERENCES " + differences);
 
-        assertEquals(9_068, rawStocks.size());
-        assertEquals(9_068, count(stockCounts));
-        assertEquals(9_068, index.size());
+        assertEquals(9_079, rawStocks.size());
+        assertEquals(9_079, count(stockCounts));
+        assertEquals(9_079, index.size());
         assertEquals(FILTERED, index.get(new SecurityCodeClassifier.SecurityKey(
                 SecurityCodeClassifier.Exchange.SSE, "689009")).status());
         assertEquals(FILTERED, index.get(new SecurityCodeClassifier.SecurityKey(

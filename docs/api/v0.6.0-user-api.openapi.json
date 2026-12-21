@@ -827,7 +827,7 @@
                       "message": "success",
                       "data": {
                         "id": "1001",
-                        "username": "<DEMO_USERNAME>",
+                        "username": "demo_user",
                         "role": "USER",
                         "status": "ACTIVE",
                         "createTime": "2026-12-01T09:00:00+08:00"

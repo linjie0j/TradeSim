@@ -1,611 +1,310 @@
-# TradeSim — 证券模拟交易系统
+# TradeSim 证券模拟交易系统
 
 <img src="frontend/public/logo.webp" alt="TradeSim 标志" width="96">
 
-**TradeSim** 是一个基于 Java Spring Boot 开发的证券模拟交易系统，旨在模拟证券交易平台的核心业务流程，包括用户管理、模拟账户、证券行情、买卖委托、成交撮合、资金管理、持仓管理及交易结算等。
+**当前版本为 v0.10.0。** TradeSim 是面向个人工程实践的证券模拟交易系统，采用 Spring Boot 模块化单体、Vue 3 和 MySQL，实现身份认证、模拟资金、日线限价买卖、T+1、持仓成本，以及资产估值和投资收益分析。
 
-当前版本 **v0.9.0**。Vue 3 前端通过 /api/v1 访问 Spring Boot 模块化单体，MyBatis 连接 MySQL。系统基于日线模拟普通 A 股交易，仅供学习，无真实交易接口、实时订单簿或部分成交，未做公网生产部署。
+本项目仅用于模拟交易与软件工程学习，不连接真实证券交易系统，不提供真实资金交易。当前没有正式云服务器部署，也没有经过验证的线上生产容量。
 
-## 交易与结算
+[快速运行](#六本地运行) · [空库初始化](docs/database/v0.10.0-clean-install.md) · [资产 API](docs/api/v0.10.0-portfolio-api.md) · [CHANGELOG](CHANGELOG.md) · [验收证据](#九测试与验收)
 
-交易日提交限价单，下一实际交易日为目标日。买入冻结限价本金和预估佣金，卖出仅冻结股份。目标日上海时间 15:00 截止撤单。最新覆盖目标日的 DAILY_BAR 同步成功后才判定。未成功则保留待处理和冻结。成功后无有效日线、停牌、ST 或 ST 未知、未触价均到期释放。
+## 一、核心功能
 
-| 方向 | 触价 | 整单成交价 | 结算 |
+| 模块 | 当前能力 |
+|---|---|
+| 身份与账户 | 注册、登录、当前用户、修改密码、退出、模拟证券账户开户与销户 |
+| 模拟资金 | 初始化、转入转出、可用与冻结余额、流水、幂等请求与人工恢复 |
+| 证券与行情 | 证券基础资料、交易日历、最新与历史日线、同步日志、自选证券 |
+| 委托与交易 | 下一交易日限价买卖、撤单、整单日线撮合、到期释放、成交记录 |
+| 持仓 | 总量、可卖、卖出冻结、T+1 锁定、加权平均成本 |
+| 资产管理 | P001 资产总览、P002 持仓估值、P003 历史资产、P004 已实现盈亏、P005 资产分布 |
+| 收益分析 | 已实现及未实现盈亏、Modified Dietz 日收益率、累计收益率、断链与异常处理 |
+| 快照 | 日终估值、历史行情修订、不可变版本、租约接管、批次原子发布 |
+| 前端 | 首页资产摘要、资产中心、历史曲线、估值明细、分布图和移动布局 |
+
+不提供实时订单簿、实时撮合、部分成交、真实支付、印花税或过户费计算。页面保留未开户、未初始化、空持仓、无快照和行情不足等状态。
+
+## 二、架构与模块
+
+~~~mermaid
+flowchart LR
+    Browser[Vue 3 浏览器] -->|同源 /api/v1| Web[Spring MVC]
+    Web --> Auth[JWT 身份与本人范围校验]
+    Auth --> Service[账户 资金 委托 持仓 资产服务]
+    Service --> Mapper[MyBatis 与事务]
+    Mapper --> DB[(MySQL InnoDB)]
+    CLI[行情 CLI 或定时任务] --> Python[Python BaoStock]
+    Python --> JSONL[UTF-8 JSONL]
+    JSONL --> Import[严格校验与导入]
+    Import --> DB
+    DB --> Snapshot[资产快照计算与发布]
+~~~
+
+后端按 Controller、Service、Mapper、Entity/DTO/VO 分层。业务请求由已认证主体定位证券账户，资产接口不接受其他用户的账户 ID。
+
+| 目录 | 内容 |
+|---|---|
+| src/main/java/com/tradesim/user | JWT Cookie、密码哈希、本人信息和密码修改 |
+| account、fund | 模拟账户、余额、资金账本和流水 |
+| market、watchlist | 行情导入、查询、交易日历和自选 |
+| order、position、trade | 委托、撮合、T+1、持仓及成交 |
+| portfolio | 成本重放、行情估值、收益率、快照及 P001–P005 |
+| frontend/src | Vue 页面、认证状态、API、精度处理及图表 |
+| sql | 冻结 DDL、正式增量、对账及历史草案 |
+| scripts | BaoStock、契约检查、隔离验收及性能复现 |
+| docs | API、数据库、决策、产品、操作与验收文档 |
+
+## 三、技术栈
+
+以下版本来自项目声明、锁文件及已有本地验收记录。构建前应记录目标环境实际版本。
+
+| 技术 | 版本与用途 |
+|---|---|
+| Java | 编译及正式运行目标 17，class major 61 |
+| Spring Boot | 4.0.10，Spring MVC 与事务 |
+| MyBatis | Starter 4.0.1 |
+| MySQL | 8.0.46 隔离兼容性验收，开发库使用 26.10.0 |
+| Connector/J | Spring Boot 管理版本，既有验收为 26.10.0 |
+| Auth0 java-jwt | 4.6.2，HS256 与 HttpOnly Cookie |
+| Spring Security Crypto | BCrypt，未引入完整认证框架 |
+| Maven | Wrapper 声明 3.10.2，既有隔离验收使用 3.9.16 |
+| Node.js / npm | 既有验收为 22.14.0 / 10.9.2 |
+| Vue / Vue Router | 锁文件为 3.5.47 / 4.6.5 |
+| Vite | 锁文件为 8.4.1 |
+| Element Plus / Axios | 锁文件为 2.14.9 / 1.22.0 |
+| ECharts | 锁文件为 6.1.0，折线图与分布图 |
+| Python / BaoStock | 已有采集验收为 3.13.9 / 0.9.4 |
+| 测试 | JUnit Jupiter、Mockito、Spring Boot Test、Node 原生测试、Python unittest |
+
+## 四、交易、账务与并发
+
+### 日线模拟撮合
+
+交易日提交的限价单以下一个实际交易日为目标日。买入冻结限价本金和预估佣金，卖出冻结股份。目标日上海时间 15:00 截止撤单。
+
+最新覆盖目标日的 DAILY_BAR 日志必须成功，才能判定成交或到期。同步失败时保留待处理和冻结。同步成功后，无有效日线、停牌、ST、ST 未知或未触价的委托到期释放。
+
+| 方向 | 触价条件 | 整单价格 | 结算 |
 |---|---|---|---|
-| 买入 | 最低价 ≤ 限价 | 开盘价与限价取小 | 从冻结中扣实际支出，退余款。含佣金计成本，T+1 解禁 |
-| 卖出 | 最高价 ≥ 限价 | 开盘价与限价取大 | 扣冻结股份，净收入入账。按加权平均成本扣减，清仓成本归零 |
+| 买入 | 最低价 ≤ 限价 | 开盘价与限价取小 | 从冻结扣款，退余款，含佣金计成本 |
+| 卖出 | 最高价 ≥ 限价 | 开盘价与限价取大 | 扣冻结股份，净收入入账并分摊成本 |
 
-双边佣金取 5 元与成交金额万分之三的较大值，按分向上取整。暂不计印花税和过户费。低价零股可能因净收入不为正无法卖出。资金账户容量不足可能延迟卖出结算。T+1 依赖完整交易日历及可信同步记录。通过持仓、成交和资金流水页面可核对结果。
+双边佣金取 5 元与成交金额万分之三的较大值，按分向上取整。最低佣金可能使低价零股净收入非正，余额上限也可能使卖出等待结算。
 
-写入按账户行锁串行化，成交、资金和持仓在同一事务提交。请求使用账户及 UUID 去重。响应丢失时保留标签页，原用户登录后先核对历史，再手动用原键重试。关闭标签页可能丢失 sessionStorage 待确认记录。
+~~~mermaid
+flowchart TD
+    Submit[本人提交限价单与 UUID] --> Lock[锁账户并检查资金或股份]
+    Lock --> Reserve[同事务冻结并记录委托与流水]
+    Reserve --> Wait[等待目标日收盘及成功日线]
+    Wait --> Check{行情及触价满足规则}
+    Check -->|满足| Fill[整单成交]
+    Check -->|不满足| Release[到期释放资金或股份]
+    Fill --> Settle[同事务更新成交 资金 持仓 流水]
+    Settle --> T1[买入股份等待 T+1 解禁]
+~~~
 
-[操作指南](docs/product/v0.9.0-trading-guide.md) · [交易 API](docs/api/v0.9.0-trading-api.md) · [OpenAPI](docs/api/v0.9.0-trading-api.openapi.json) · [事务决策](docs/decisions/ADR-005-order-fund-consistency.md) · [发布验收](docs/testing/v0.9.0-final-release-acceptance.md)
+### 资金一致性与幂等
 
-本项目定位为个人 Java 后端工程实践项目，同时作为学习 Java 后端开发、数据库设计、事务管理、并发控制及业务系统架构的长期实践项目。
+- 资金写入统一经过 FundLedgerService，在调用方事务中更新余额，并记录前后可用、冻结及结算金额。
+- 成交、资金、持仓和配套流水在同一事务提交。约束、条件更新和对账共同检查一致性。
+- 写路径以交易账户行锁串行化，遵循账户、资金、按证券排序的持仓、订单、流水和快照的锁顺序。
+- 记账时间在取得账户锁后单独读取数据库时间，使用 Asia/Shanghai，防止等待行锁的请求落入错误截止周期。
+- 资金及委托使用账户与请求 UUID 去重，相同键只用于相同输入。
+- 响应丢失时先查历史，再由原用户主动使用原键重试。待确认信息在标签页 sessionStorage 中，关闭标签页可能丢失恢复信息。
 
-> **项目声明：** 本项目仅用于证券交易模拟和软件工程学习，不接入真实证券交易系统，不涉及真实资金、真实支付或真实证券交易。
+### T+1 与成本
 
----
+买入股份先计入 T+1 锁定，可信日历确定解禁日。持仓总量等于可卖、卖出冻结和 T+1 锁定之和。缺日历时拒绝依赖该日期的业务，不按星期推算。
 
-## 一、项目介绍
+成本按 trade_execution.id 顺序重放。买入金额加佣金计入剩余成本，部分卖出按加权平均成本分摊并保留四位小数，清仓时分摊全部余成本。迁移水位内历史 SELL 可重放成本，新成交缺失成本不能伪装成历史兼容。
 
-### 1.1 项目目标
+[交易 API](docs/api/v0.9.0-trading-api.md) · [事务决策](docs/decisions/ADR-005-order-fund-consistency.md)
 
-TradeSim 希望实现一个具有真实证券交易业务特征的模拟交易平台。
+## 五、估值、收益率与发布
 
-与简单的 CRUD 管理系统不同，本项目重点关注具有一定业务复杂度的场景：
+现金资产为可用加冻结资金。市值包含全部持有股份。未实现盈亏为市值减剩余成本，已实现盈亏为卖出净收入减分摊成本，净投入只计 INIT、DEPOSIT 和 WITHDRAW。
 
-- 用户身份认证与权限管理。
-- 模拟证券账户及虚拟资金管理。
-- 证券行情数据管理。
-- 买入、卖出及撤单业务。
-- 交易委托与成交记录管理。
-- 持仓数量、成本及可用数量计算。
-- 资金冻结、解冻与流水记录。
-- 模拟成交与交易结算。
-- 交易风控与操作审计。
+正常估值使用 BaoStock 来源、有效日线及实际 adjustment_flag=3 的不复权收盘价。1 为后复权，2 为前复权。历史 NULL 保留未知口径，不批量推断。停牌估算最多回溯 20 个交易日，逐日验证停牌、来源、同步及口径。
 
-开发过程中将遵循模块化单体架构，优先保证业务逻辑正确性、数据库一致性和代码可维护性，不在早期引入不必要的微服务复杂度。
+行情或口径不可信时返回具体原因与已知市值，完整总资产和相关收益为 null。NULL 显示“—”，真实零值显示零，不绘制虚假收益。
 
-### 1.2 核心业务模块
+### Modified Dietz
 
-| 模块 | 主要功能 |
+周期收益率为 `r = (V1 − V0 − ΣCF) / (V0 + ΣwCF)`。V0/V1 为前后截止资产，CF 为有符号外部资金流，w 为该资金流到本期截止的剩余时间比例。内部使用 BigDecimal，保存 12 位小数的比例值，前端乘 100 一次展示百分比。
+
+首个可信正资产日只建立基线。分母非正、行情不足或周期缺失时回报为空并断链。累计收益按完整周期连乘。日收益或累计收益超出 DECIMAL(24,12) 时保留合法资产与盈亏，返回 RETURN_OUT_OF_RANGE，停止异常累计链。仅累计越界时保留合法日收益。
+
+### 快照与修订
+
+~~~mermaid
+flowchart TD
+    Task[收盘后扫描] --> Lease[领取数据库租约与递增 token]
+    Lease --> Replay[按账本 行情 日历重建历史]
+    Replay --> Candidate[分日短事务生成候选与明细]
+    Candidate --> Verify[核验摘要 清单 账户与租约]
+    Verify --> Publish[短事务切换发布指针]
+    Publish --> Read[按活动批次清单读取]
+    Candidate -->|失败或失去租约| Keep[原发布版本继续有效]
+~~~
+
+同输入按摘要去重，行情修订重建受影响区间及收益依赖。完整候选核验后才切换单行指针，读端避免混读新旧日期。租约及 fencing token 支持多实例接管，过期 worker 无权发布。
+
+快照调度默认关闭。启用 `tradesim.snapshot.enabled=true` 后，启动和定时扫描通过 PortfolioSnapshotScheduler 执行。当前没有公开快照写入 API 或独立快照 CLI。初始化前需确认账本、截止时间、行情与日历就绪。
+
+[API 契约](docs/api/v0.10.0-portfolio-api.md) · [OpenAPI 3.1](docs/api/v0.10.0-portfolio-api.openapi.json) · [估值决策](docs/decisions/ADR-006-portfolio-valuation-and-return.md) · [租约与发布](docs/decisions/ADR-007-snapshot-publication-and-lease.md) · [恢复手册](docs/operations/v0.10.0-portfolio-recovery.md)
+
+## 六、本地运行
+
+### 数据库与环境
+
+Java 17、MySQL 8.0.46、Node 22 与 Python 3.13 已有验证。先按 [空库初始化手册](docs/database/v0.10.0-clean-install.md) 建库。应用不会自动执行全套迁移。
+
+从 v0.9.0 升级时，备份并验证恢复后，按顺序执行 portfolio、market-price-basis、portfolio-constraints、snapshot-publication 和 phase62-return-reasons 五份正式增量。冻结原件含历史目标库守卫，应按手册审查执行副本，禁止盲跑。已迁移数据库不得重复执行。Phase 6.1 收益率草案已被 Phase 6.2 替代。
+
+最终 21 张业务表由原 14 张及 7 张资产相关表组成，新增账户汇总、持仓快照、历史成本水位、运行任务、批次、批次清单和发布指针。[迁移记录与恢复](docs/database/v0.10.0-development-migration-runbook.md)
+
+| 配置项 | 用途 |
 |---|---|
-| User 用户管理 | 注册、登录、身份认证、个人资料及权限管理 |
-| Account 账户管理 | 模拟开户、账户余额、账户状态 |
-| Funds 资金管理 | 虚拟资金、资金冻结与解冻、资金流水 |
-| Instrument 证券管理 | 证券基础信息、证券状态 |
-| Watchlist 自选证券 | 本人自选列表及加入、移除 |
-| Market 行情管理 | 实时模拟行情、历史行情 |
-| Order 委托管理 | 买入、卖出、撤单、委托状态 |
-| Matching 撮合管理 | 模拟成交与撮合处理 |
-| Position 持仓管理 | 持仓数量、成本、可卖数量 |
-| Settlement 交易结算 | 成交结算、手续费、账务核对 |
-| Portfolio 投资分析 | 资产概览、收益统计、投资分析 |
-| Risk 风控管理 | 交易前检查、风险规则及风险事件 |
-| Admin 系统管理 | 用户管理、业务管理、系统审计 |
-
----
-
-## 二、技术栈
-
-### 2.1 后端技术
-
-| 技术 | 当前版本 / 选型 | 用途 |
-|---|---|---|
-| Java | 17 编译目标，JDK 17 实际运行已验证；综合 Chrome 验收使用 JDK 25.0.4.1 | 后端开发语言 |
-| Spring Boot | 4.0.10 | 后端应用框架 |
-| Spring MVC | Spring Boot WebMVC | RESTful API |
-| MyBatis | Spring Boot Starter 4.0.1 | 数据库访问 |
-| MySQL | 目标 8.0.x，MySQL 8.0.46 兼容性已验证；综合 Chrome 验收使用 26.10.0 | 开发库 trade_sim，隔离测试库 trade_sim_test |
-| Lombok | 项目依赖 | 简化 Java 样板代码 |
-| Jackson | Jackson 3 | JSON 序列化与反序列化 |
-| Spring Security Crypto | 项目依赖 | BCrypt 密码哈希（不引入 Spring Security 认证框架） |
-| Auth0 java-jwt | HS256 JWT | HttpOnly Cookie 认证与 MySQL 撤销 |
-| Maven | 项目 Wrapper 使用 Maven 3.10.2 | 项目构建与依赖管理 |
-| Python / BaoStock | 3.13.9 / 0.9.4（采集验收） | 证券基础信息、交易日历和日线采集 |
-
-### 2.2 前端技术
-
-| 技术 | 本地验收版本 | 用途 |
-|---|---|---|
-| Node.js / npm | 22.14.0 / 10.9.2 | 前端运行环境与依赖管理 |
-| Vue | 3.5.47 | 页面和组件 |
-| Vite | 8.4.1 | 开发服务器、API 代理与构建 |
-| Vue Router | 4.6.5 | 路由与访问拦截 |
-| Axios | 1.22.0 | HTTP 请求与统一错误处理 |
-| Element Plus | 2.14.9 | 表单、弹窗和界面组件 |
-
-### 2.3 测试技术
-
-| 技术 | 用途 |
-|---|---|
-| JUnit Jupiter | 单元测试与集成测试 |
-| Mockito | 模拟依赖对象 |
-| Spring Boot Test | Spring 容器及应用集成测试 |
-| MockMvc | HTTP 接口及异常处理测试 |
-
-### 2.4 开发工具
-
-| 工具 | 用途 |
-|---|---|
-| IntelliJ IDEA | Java 开发 |
-| DataGrip | 数据库管理 |
-| Apifox | API 调试与接口测试 |
-| Git | 版本管理 |
-| GitHub | 代码托管与项目展示 |
-
-### 2.5 后续计划引入的技术
-
-以下技术不属于当前已经完成的技术实现，将根据业务发展逐步引入：
-
-- Refresh Token、Spring Security 认证框架及复杂 RBAC 按实际认证与权限需求评估。
-- Redis 按行情缓存或多实例会话等实际需求评估。
-- Nginx：前后端部署及反向代理。
-- Docker：应用容器化部署。
-
----
-
-## 三、系统架构
-
-项目采用前后端分离的模块化单体架构。
-
-### 3.1 后端分层架构
-
-```text
-Client
-  |
-  | HTTP / JSON
-  v
-Controller
-  |
-  v
-Service
-  |
-  v
-Mapper
-  |
-  v
-MySQL
-```
-
-各层职责：
-
-| 层次 | 职责 |
-|---|---|
-| Controller | 接收 HTTP 请求，处理接口参数及响应 |
-| Service | 实现业务逻辑，控制业务流程 |
-| Mapper | 执行 SQL，完成数据库访问 |
-| Entity | 表示数据库实体 |
-| DTO | 接收前端请求数据 |
-| VO | 封装返回给前端的数据 |
-
-### 3.2 公共组件
-
-项目采用统一响应和异常处理机制：
-
-- Result：统一 API 响应结构。
-- ErrorCode：业务错误码管理。
-- BusinessException：自定义业务异常。
-- GlobalExceptionHandler：全局异常处理。
-- PasswordEncoder：密码哈希处理。
-- JacksonConfig：严格 JSON 反序列化。
-- Bean Validation：请求参数校验。
-
-统一响应示例：
-
-```json
-{
-  "code": 0,
-  "message": "success",
-  "data": null
-}
-```
-
-错误响应示例：
-
-```json
-{
-  "code": 1003,
-  "message": "用户名已存在",
-  "data": null
-}
-```
-
-### 3.3 身份认证路线
-
-自 v0.6.0 起通过 HS256 签发固定有效期的 JWT，由浏览器保存在 HttpOnly Cookie 中。鉴权逐请求验证 JWT、MySQL 撤销记录、用户状态及令牌版本。改密后旧令牌在所有设备失效，升级前缺少 `ver` 的 JWT 也需重新登录。[令牌版本决策](docs/decisions/ADR-004-token-version-v0.7.0.md) 退出先持久化撤销，再清除 Cookie。[JWT 架构决策](docs/decisions/ADR-003-jwt-authentication-v0.6.0.md)
-
-历史决策见 [ADR-001](docs/decisions/ADR-001-session-authentication-v0.1.0.md) 和 [ADR-002](docs/decisions/ADR-002-business-first-development.md)。
-
-本地开发时，浏览器访问 **http://localhost:5173**，前端通过 Axios 向同源的 `/api/v1` 发起请求，Vite 将 `/api` 转发到 **http://localhost:8080**。浏览器自动处理 HttpOnly JWT Cookie。前端通过查询当前用户恢复内存中的身份状态，并在进入受保护路由或返回标签页时重新验证。
-
----
-
-## 四、项目目录结构
-
-当前项目核心目录如下：
-
-```text
-TradeSim/
-├── frontend/                             # Vue 3 前端
-├── scripts/market-data/                  # BaoStock 采集器、依赖和 Python 测试
-├── src/main/java/com/tradesim/
-│   ├── user/                             # 用户与 JWT 认证
-│   ├── watchlist/                        # 用户自选证券
-│   ├── account/                          # 模拟证券账户
-│   ├── fund/                             # 模拟资金
-│   └── market/                           # 进程、JSONL、持久层和导入 Service
-├── src/main/resources/application.yml    # 数据源和采集进程配置
-├── src/test/java/com/tradesim/            # Java 单元与集成测试
-├── sql/
-│   ├── schema.sql                         # v0.4.0 基础四表
-│   ├── v0.7.0-user-watchlist.sql         # 令牌版本及自选
-│   ├── v0.8.0-order-fund.sql              # 委托与冻结流水增量
-│   └── v0.8.0-order-finalize.sql          # 冻结快照过渡默认值收尾
-│   ├── v0.6.0-jwt-revocation.sql          # JWT 撤销记录
-│   └── v4.1-market-data.sql               # v0.5.0 市场四表冻结基线
-├── docs/                                 # API、产品、数据库、决策、参考和验收
-├── CHANGELOG.md
-├── pom.xml
-├── mvnw
-├── mvnw.cmd
-└── README.md
-```
-
-说明：上述为当前主要代码的目录概览，随着其他业务模块开发，目录结构将持续扩展。
-
----
-
-## 五、当前开发进度
-
-项目采用分阶段迭代开发，所有功能以实际代码实现和测试结果为准。
-
-### 5.1 已完成
-
-#### 项目基础建设
-
-- [x] Spring Boot 项目初始化
-- [x] Maven 依赖配置
-- [x] Git 版本管理
-- [x] GitHub 仓库建立
-- [x] 跨平台 Git 配置
-- [x] MySQL 数据库连接
-- [x] 数据库密码配置
-
-#### 公共组件
-
-- [x] Result 统一响应封装
-- [x] ErrorCode 统一错误码
-- [x] BusinessException 业务异常
-- [x] GlobalExceptionHandler 全局异常处理
-- [x] 公共组件测试
-- [x] Jackson 严格 JSON 反序列化
-- [x] Bean Validation 参数校验
-
-#### 数据库
-
-- [x] 用户模块数据库需求分析
-- [x] sys_user 表结构设计
-- [x] 主键及唯一约束
-- [x] CHECK 约束
-- [x] 索引设计
-- [x] 数据库建表 SQL
-- [x] 数据库约束测试
-
-#### 用户模块
-
-- [x] 用户实体 SysUser
-- [x] 注册请求 DTO
-- [x] UserMapper 数据访问
-- [x] UserService 业务接口
-- [x] 用户注册业务
-- [x] BCrypt 密码哈希
-- [x] 用户名规范化与重复检查
-- [x] 用户注册 Controller
-- [x] 用户注册单元测试
-- [x] 用户注册集成测试
-- [x] Apifox 注册接口验收
-
-- [x] 登录、JWT 签发与撤销、当前用户查询、幂等退出
-- [x] 账户状态检查与数据库故障异常处理
-- [x] 四条接口的 HTTP 集成测试与 Apifox 联调
-
-v0.1.0 用户模块本地综合验收共 84 项测试通过，失败、异常及跳过均为 0，Maven 打包成功，测试用户残留 0 条。验收基线为业务提交 `ef4551f`。版本变更见 [CHANGELOG](CHANGELOG.md)。
-
-#### 前端基础建设与联调（v0.2.0）
-
-- 已实现登录（`/login`）、注册（`/register`）、首页与工作台（`/home`）、个人中心（`/profile`）。
-- 已实现公共侧边栏和顶部导航、退出确认、正式 Logo 与 Favicon。
-- 已接入会话恢复、路由拦截、标签页返回时的身份验证，以及网络、业务错误和会话失效提示。
-- 已开放行情、自选、资金、模拟买卖、委托、持仓及成交查询。
-
-#### 模拟证券账户（v0.3.0）
-
-- 受保护路由 `/account` 提供开户、账户详情、改名和销户。已销户账户保留历史记录，只可查询。
-- 首页根据本人账户查询结果提供开户、账户管理、历史账户和失败重试入口。
-- 公共 Origin 白名单覆盖 `/api/v1/**` 写请求。账户接口复用公共认证。
-
-#### 模拟资金（v0.4.0）
-
-- 受保护路由 `/funds` 提供 100 万元模拟资金初始化、转入转出、余额及分页流水。已销户账户可查询历史资金和核对待确认请求。
-- 金额按十进制字符串传输，前端使用整数分校验。主动重试待确认请求时复用原 UUID、金额和操作类型。确认流水后，通过 F002 查询最新余额。
-- 后端在事务中更新余额及写入流水，使用账户行锁和联合唯一键控制并发。未初始化账户及可用和冻结余额均为零的已初始化账户可申请销户。
-
-#### 证券信息与行情（v0.5.0）
-
-已完成证券基础信息、交易日历和日线入库。同步日志、人工 CLI 和日线定时同步已实现。定时同步默认关闭，启用后处理收盘后的当日行情和有限范围内的缺失交易日。证券列表、证券详情、最新日线和历史日线查询已实现。第七批证券行情前端与联调最终验收为 PASS。第五批同步日志、人工入口与调度为 PASS WITH MINOR ISSUES，第六批证券与行情查询 API 为 PASS。[开发进度与各批验收](docs/product/v0.5.0-market-data-development.md) · [第七批报告](docs/testing/v0.5.0-stage7-frontend-acceptance.md)
-
-按历史补齐报告和第七批只读快照，开发库有 5,567 条证券、1,258,986 条日线、365 条日历及 18 条同步日志，覆盖 2025-12-10 至 2026-12-09 区间的 242/242 个交易日。[缺口补齐验收](docs/testing/v0.5.0-backfill-gap-repair-acceptance.md)
-
-#### JWT 认证（v0.6.0）与用户自助服务（v0.7.0）
-
-- v0.6.0 已发布。登录后浏览器自动携带 HttpOnly JWT Cookie，退出时撤销当前令牌。
-- v0.7.0 支持用户自助服务。用户可在个人中心修改密码，成功后所有设备重新登录。
-- 证券详情可加入和移除自选。登录后访问 `/watchlist` 可分页查看最新证券状态，无需开立证券账户。已选项后续变为 ST、状态未知或退市仍会保留。
-
-#### v0.8.0 历史规则
-
-当日有效买入与到期解冻仅适用于旧版。升级前必须排查 PENDING 和冻结资金。
-详见 [v0.8.0 综合验收](docs/testing/v0.8.0-acceptance.md)、[最终发布前收尾验收](docs/testing/v0.8.0-final-release-acceptance.md)、[技术复盘](docs/testing/v0.8.0-technical-retrospective.md)、[委托 API](docs/api/v0.8.0-order-api.md) 与 [资金流水增量](docs/api/v0.8.0-fund-api.md)。
-### 5.2 后续规划
-
-| 版本 | 主要目标 |
-|---|---|
-| v0.1.0 | 用户基础模块：注册、登录、Session、当前用户、退出 |
-| v0.2.0 | 前端基础建设与前后端联调 |
-| v0.3.0 | 模拟证券账户 |
-| v0.4.0 | 资金管理、事务、并发与幂等 |
-| v0.5.0 | 证券信息与行情 |
-| v0.6.0 | JWT 身份认证、Cookie 和 MySQL 撤销 |
-| v0.7.0 | 修改密码、全设备 JWT 失效与自选证券 |
-| v0.8.0 | 当日限价买入、资金冻结与解冻 |
-| v0.9.0 | 下一交易日模拟买卖、T+1、持仓、成交与对账 |
-| 后续版本 | 资产统计与投资分析（规划） |
-
-| v1.0.0 | 完整系统测试、优化及部署发布 |
-
-Redis 的引入取决于后续性能测量。独立撮合引擎仍为长期目标，交易业务版本在设计阶段确定。
-
-注：版本规划是目标路线，不代表相关功能已经实现。
-
-### 5.3 v0.5.0 证券信息与行情文档
-
-Java 使用 ProcessBuilder 启动 BaoStock Python 采集器。采集器写入 UTF-8 JSONL，Java 逐行解析、校验与分类，再经事务导入 Service、MyBatis 写入 MySQL。
-
-- [V4.1 市场数据库设计基线](docs/database/v0.5.0-market-database-design.md)
-- [证券代码分类规则](docs/product/v0.5.0-security-classification.md)
-- [证券分类测试矩阵](docs/testing/v0.5.0-security-classification-test-matrix.md)
-- [人工 CLI、定时配置和同步日志](docs/product/v0.5.0-market-data-development.md#人工同步-cli)
-- [第五批同步日志、CLI 和调度验收](docs/testing/v0.5.0-stage3-batch5-acceptance.md)
-- [阶段验收证据索引](docs/product/v0.5.0-market-data-development.md#验收证据)
-- [第四批 Service 与事务验收](docs/testing/v0.5.0-stage3-batch4-acceptance.md)
-- [交易所官方原件](docs/references/market-data/README.md)
-- [BaoStock 与 JSONL 数据契约](docs/product/v0.5.0-baostock-jsonl-contract.md)
-- [证券信息与行情开发基线](docs/product/v0.5.0-market-data-development.md)
-- [S001–S004 证券与行情查询 API](docs/api/v0.5.0-security-market-api.md)及 [OpenAPI JSON](docs/api/v0.5.0-security-market-api.openapi.json)
-- [第六批 API 开发与验收报告](docs/testing/v0.5.0-stage3-batch6-acceptance.md)
-- [第七批证券行情前端与联调验收](docs/testing/v0.5.0-stage7-frontend-acceptance.md)
-- [v0.5.0 版本收尾与工作区审计](docs/testing/v0.5.0-release-readiness-audit.md)
-- [第四批后项目文档审计](docs/testing/v0.5.0-documentation-audit-stage3-batch4.md)
-
----
-
-## 六、本地开发环境配置
-
-### 6.1 环境要求
-
-| 软件 | 要求 |
-|---|---|
-| JDK | 17 或兼容的更高版本 |
-| Maven | 优先使用项目自带 Maven Wrapper |
-| Node.js / npm | 本地验收使用 22.14.0 / 10.9.2 |
-| MySQL | 目标 MySQL 8.0.x，8.0.46 兼容性已验证；浏览器综合验收使用 26.10.0 |
-| Python / BaoStock | 行情采集验收环境为 3.13.9 / 0.9.4，详见[采集器 README](scripts/market-data/README.md) |
-| IntelliJ IDEA | 支持 Spring Boot 开发的版本 |
-| Git | 已安装并配置 |
-
-项目以 Java 17 为编译目标。
-
-### 6.2 克隆项目
-
-```bash
-git clone https://github.com/linjie0j/TradeSim.git
-
-cd TradeSim
-```
-
-### 6.3 初始化数据库
-
-项目数据库目标为 MySQL 8.0.x。冻结 V4.1 DDL 的历史本地验收使用 MySQL 26.10.0。
-
-1. 启动 MySQL 并准备目标数据库。开发库名为 trade_sim，隔离测试库名为 trade_sim_test。
-2. 先创建用户、账户、资金账户和资金流水四张基础表。`schema.sql` 里的 `USE`、建表名和外键引用有显式库名，初始化 `trade_sim_test` 时使用统一指向测试库的执行副本。[基础初始化脚本](sql/schema.sql)
-3. 然后创建证券、日线、交易日历及同步日志四张市场表。冻结原件指向 `trade_sim_test`，开发库使用明确指向 `trade_sim` 的已验收执行副本。执行前核对所有目标库和外键引用。[V4.1 初始化说明](docs/database/v0.5.0-market-database-design.md#初始化顺序)
-
-4. 在选定的目标库执行 [v0.6.0 JWT 撤销迁移](docs/database/v0.6.0-jwt-revocation-migration.md)。
-5. 升级 v0.7.0 前按[数据库设计和迁移说明](docs/database/v0.7.0-user-watchlist.md)执行增量 SQL。本机开发库已完成 v0.7.0，执行前先核对状态，禁止重复迁移。
-6. v0.8.0 目标环境先备份并验证恢复，再执行 [委托与资金增量 SQL](sql/v0.8.0-order-fund.sql)。完成所有资金写入器和读取端的显式冻结快照适配后，暂停写入，再执行 [冻结快照收尾 SQL](sql/v0.8.0-order-finalize.sql)，验证省略快照的写入会失败。严格约束验收通过后才能启用新委托写入。
-7. v0.9.0 升级先停写、备份、恢复到副本，检查旧版待处理订单和冻结。依次执行 [交易迁移](sql/v0.9.0-trading.sql) 和 [卖出约束](sql/v0.9.0-sell-constraints.sql)。原件限定 trade_sim_test，其他库须按[迁移与恢复说明](docs/database/v0.9.0-trading-design.md#迁移与恢复)适配执行副本。禁止盲目重跑。
-
-### 6.4 配置数据库与 JWT
-
-打开：
-
-```text
-src/main/resources/application.yml
-```
-
-根据本地 MySQL 环境配置数据源连接信息，并在启动后端的终端中设置 `DB_PASSWORD`。JWT 密钥、有效期、同源 HTTPS 和 Origin 白名单的配置见 [运行环境配置](docs/decisions/ADR-003-jwt-authentication-v0.6.0.md#运行环境配置)。
-
-数据库用户名和密码应使用本地配置或环境变量管理，不要将真实密码提交到 GitHub。
-
-### 6.5 同时启动前后端
-
-1. 启动本地 MySQL，完成目标库迁移并设置 `DB_PASSWORD` 和 `TRADESIM_JWT_SECRET`。本地 HTTP 在 PowerShell 执行 `$env:SPRING_PROFILES_ACTIVE = "local"`，再运行 `.\mvnw.cmd spring-boot:run`。也可用 `java -jar target/tradesim-0.9.0.jar --spring.profiles.active=local`。后端默认端口 8080。
-2. 保持后端运行，另开一个终端，从仓库根目录启动前端。
-
-```bash
+| JAVA_HOME | Java 17 目录 |
+| SPRING_DATASOURCE_URL | 显式目标 JDBC URL，避免误用默认开发库 |
+| SPRING_DATASOURCE_USERNAME | 数据库账号，部署使用最小权限 |
+| DB_PASSWORD | 从环境或受保护配置提供口令 |
+| TRADESIM_JWT_SECRET | 至少 32 个随机字节的标准 Base64 编码密钥 |
+| TRADESIM_JWT_TTL、TRADESIM_JWT_ISSUER、TRADESIM_JWT_AUDIENCE | 有效期、签发方及接收方 |
+| TRADESIM_CSRF_TRUSTED_ORIGINS | 精确信任的前端 Origin |
+| TRADESIM_PYTHON_EXECUTABLE | BaoStock 所在 Python |
+| TRADESIM_MARKET_DATA_WORKING_DIRECTORY、TRADESIM_MARKET_DATA_SCRIPT_PATH | 进程工作目录及脚本 |
+| TRADESIM_MARKET_DATA_OUTPUT_DIRECTORY、TRADESIM_MARKET_DATA_LOG_DIRECTORY | 行情输出及日志 |
+| TRADESIM_MARKET_DATA_SCHEDULER_ENABLED | 行情任务，默认 false |
+| tradesim.snapshot.enabled | 快照任务，默认 false |
+| tradesim.orders.expiry-enabled / tradesim.positions.t1-release-enabled | 到期及解禁任务 |
+
+数据库和签名密钥不得写入 Git、命令行参数、截图或公开日志。运行前通过安全环境配置显式指定数据库连接，避免使用默认开发库地址。
+
+### 开发启动
+
+先安全配置上述环境变量并确认目标库。Windows 可用 mvnw.cmd 与 npm.cmd。运行前核对 `JAVA_HOME`、`java -version` 和 `mvn -version` 指向同一个 Java 17 安装。本轮验收使用 Temurin 17.0.21.1。当前工作站未经限定的 `java.exe` 在 PATH 上另指向 Java 25，直接运行产物前应先对齐 PATH。
+
+~~~bash
+./mvnw clean test
+./mvnw package
+java -jar target/tradesim-0.10.0.jar --spring.profiles.active=local
+~~~
+
+local profile 只用于回环 HTTP，将 Cookie Secure 关闭。HTTPS 部署保留默认 Secure=true。后端默认 8080，前端开发端 5173。
+
+~~~bash
 cd frontend
 npm ci
 npm run dev
-```
+~~~
 
-3. 在浏览器打开 http://localhost:5173。开发服务器会将 `/api` 请求转发到后端的 8080 端口。
+前端用相对 /api/v1 请求。Vite 开发代理默认 localhost:8080，可用 TRADESIM_VITE_API_TARGET 覆盖。
 
-在 `frontend/` 中执行 `npm run build`，静态产物输出到 `frontend/dist/`。更多说明见[前端 README](frontend/README.md)。
+### 生产构建
 
-### 6.6 执行测试
+~~~bash
+cd frontend
+npm ci
+npm run build
+~~~
 
-Windows：
+生产资源为 frontend/dist，后端为 target/tradesim-0.10.0.jar。静态服务器提供 dist，并将同源 /api 代理至后端。Vue Router history 路由刷新应回退 index.html。Vite 开发代理不进入 dist，需要单独配置生产反向代理。
 
-```powershell
-.\mvnw.cmd test
-```
+## 七、行情采集
 
-macOS / Linux：
+在虚拟环境安装 [requirements.txt](scripts/market-data/requirements.txt)，设置 TRADESIM_PYTHON_EXECUTABLE。Java 使用 ProcessBuilder 运行采集器，UTF-8 JSONL 经严格校验后由 MyBatis 导入，价格及真实复权标记一同保存。
 
-```bash
-./mvnw test
-```
+以下参数由源码定义。日期应选择可信日历确认、已收盘且数据源提供完整日线的区间。
 
-测试仅使用本机独立空库 trade_sim_test，按 6.3 完成全部迁移。默认端口 3306。隔离验证可设置 TRADESIM_TEST_DB_PORT=11972，守卫要求实际端口和 MySQL 8.0.46 匹配。设置 DB_PASSWORD，浏览器测试另设 TS_PLAYWRIGHT 指向外部 Playwright 模块，安装 Chrome 并预留 5173 端口。跨进程测试需要读取 performance_schema 锁等待，强杀仅作用于自建子 JVM。
+~~~bash
+java -jar target/tradesim-0.10.0.jar --market-data.command=security-basic
+java -jar target/tradesim-0.10.0.jar --market-data.command=trade-calendar --market-data.start-date=2026-01-01 --market-data.end-date=2026-12-31
+java -jar target/tradesim-0.10.0.jar --market-data.command=daily-bar --market-data.start-date=2026-12-10 --market-data.end-date=2026-12-21
+~~~
 
-2026-12-06 本地 v0.3.0 验收通过。Maven `clean test` 通过 144 项，失败、错误和跳过均为 0。Python 隔离 HTTP 回归通过 112 项，报告成功生成且进程退出码为 0。前端生产构建成功，Chrome 完成 9 组隔离浏览器检查，包括账户生命周期、会话失效、停用、网络及数据库故障和 CSRF。验收结束后 `trade_sim_test` 用户与账户均为 0 行。
+首次完整日线导入可使用 initial-daily-bar，日期参数相同。同步前核验目标、备份和后台任务，增量行情可能触发等待该行情的交易业务，应按维护流程执行。
 
-v0.4.0 本地验收通过前端生产构建、Maven 299 项、旧版 Python HTTP 112 项、资金 Python HTTP 15 项及 Chrome 27 个场景。详见 [v0.4.0 综合验收](docs/testing/v0.4.0-acceptance.md)。
+只有完成导入且日志 SUCCESS 才算成功。失败、PARTIAL 和零行按同步规则核验，不以文件存在判断完整。未来日历不可用时保留缺口并拒绝相关业务，不编造日期。公网展示前须独立确认数据使用许可。
 
-第四批市场专项 105/105，Maven `clean test` 和带测试 `package` 各 404/404。完整结果与实机环境见[第四批验收报告](docs/testing/v0.5.0-stage3-batch4-acceptance.md)。
+[采集器与离线测试](scripts/market-data/README.md) · [CLI 与定时配置](docs/product/v0.5.0-market-data-development.md#人工同步-cli)
 
-使用 JDK 17 运行 mvn clean test 和 mvn package。产物为 target/tradesim-0.9.0.jar。外部行情快照通过 Maven 系统属性 tradesim.market-data.snapshot 指定。另运行 node --test frontend/src/utils/*.test.js、npm --prefix frontend run build，在 scripts/market-data 下执行 python -m unittest discover -s tests -v。
+## 八、API 与前端契约
 
----
+API 保留 /api/v1。成功返回 code=0、message="success" 与 data，错误包含 HTTP 状态及业务码。JWT 使用 HttpOnly Cookie，写请求检查 Origin，退出持久化撤销，改密使旧令牌版本失效。
 
-## 七、API 接口
+P001–P005 只读取本人账户。ID 与股数用十进制字符串，现金两位，市值、成本及盈亏四位，收益率为至少 12 位比例字符串。历史最多查询 366 个自然日，分页默认 20、最大 100。最新估值日期与正式收益快照日期分开返回。
 
-身份、证券账户、行情与自选接口沿用[接口约定](docs/api/api-conventions.md)。买卖、撤单、持仓、成交及资金字段以 [v0.9.0 契约](docs/api/v0.9.0-trading-api.md)为准。
+前端用十进制字符串及 BigInt 舍入，仅将图表坐标转为 Number。空值断线，提示保留原始精度。用户或路由切换时取消旧请求并核验身份版本，防止旧响应覆盖新身份。
 
-| 方法 | 接口 | 功能 | 当前状态 |
-|---|---|---|---|
-| POST | `/api/v1/users` | 用户注册 | 已验收 |
-| POST | `/api/v1/auth/login` | 用户登录 | 已验收 |
-| GET | `/api/v1/users/me` | 获取当前用户（JWT Cookie） | 已验收 |
-| POST | `/api/v1/auth/logout` | 用户退出登录 | 已验收 |
-| PATCH | `/api/v1/users/me/password` | 修改本人密码 | 本地开发 |
-| GET | `/api/v1/watchlist/me/items` | 本人自选分页 | 本地开发 |
-| GET / PUT / DELETE | `/api/v1/watchlist/me/items/{securityId}` | 查询状态、加入、移除 | 本地开发 |
-| POST | `/api/v1/orders/preview` | 委托预估 O001 | v0.9.0 |
-| POST | `/api/v1/orders` | 限价买入 O002 | v0.9.0 |
-| GET | `/api/v1/orders` | 委托分页 O003 | v0.9.0 |
-| GET | `/api/v1/orders/{orderId}` | 委托详情 O004 | v0.9.0 |
-| POST | `/api/v1/orders/{orderId}/cancel` | 撤单 O005 | v0.9.0 |
-| POST | /api/v1/orders/sell/preview、/api/v1/orders/sell | 卖出预估及提交 | v0.9.0 |
-| GET | /api/v1/positions、/api/v1/positions/{securityId} | 持仓列表及详情 | v0.9.0 |
-| GET | /api/v1/trades | 成交查询 | v0.9.0 |
+## 九、测试与验收
 
-### 用户注册
+写库测试只能连接 TestDatabaseGuard 保护的专用 trade_sim_test。不要在开发库或共享测试库直接运行写测试和性能造数。
 
-在本地测试环境自行准备专用演示账户。可通过下方接口注册，并用自行设置的用户名和密码替换占位符，再使用该账户登录。
+~~~bash
+mvn clean test
+mvn package
+node --test frontend/src/utils/*.test.js
+python -B -m unittest discover -s scripts/market-data/tests -v
+python scripts/phase21_contract.py
+~~~
 
-请求：
+条件测试还依赖合法行情快照目录、help-smoke 开关及 Python。通过和跳过必须分别记录。浏览器使用 dist、同源代理及隔离身份。性能工具绑定专属实例，见 [复现说明](scripts/performance/README.md)。
 
-```http
-POST /api/v1/users
-Origin: http://localhost:5173
-Content-Type: application/json
-```
+本轮发布回归 clean test 与 package 均为 658/658，零失败、错误和跳过。Node 54/54、Python 采集器 15/15、空库工具 8/8，13 份 SQL 从零初始化 21 表通过。生产 JAR 与 dist 完成隔离身份和空状态联调。[本轮最终验收及范围限制](docs/testing/v0.10.0-final-release-acceptance.md)
 
-请求体：
+以下为 Phase 6.2 已接受的历史记录。
 
-```json
-{
-  "username": "<DEMO_USERNAME>",
-  "password": "<DEMO_PASSWORD>"
-}
-```
-
-成功响应：
-
-HTTP 201 Created
-
-```json
-{
-  "code": 0,
-  "message": "success",
-  "data": null
-}
-```
-
-重复用户名：
-
-HTTP 409 Conflict
-
-```json
-{
-  "code": 1003,
-  "message": "用户名已存在",
-  "data": null
-}
-```
-
-更多接口约定及请求响应示例：
-
-`docs/api/`
-
-当前接口以[用户模块接口文档](docs/api/v0.1.0-user-api.md)及同目录的 OpenAPI 文件为准。
-
----
-
-## 八、数据库设计
-
-14 张业务表。trade_order 存委托，trade_execution 按订单唯一，trade_position 按账户及证券唯一，position_t1_release 按买入成交唯一。fund_flow 保存余额和冻结快照及成交关联。在同一只读一致快照中执行 [R1–R5](sql/v0.9.0-position-reconcile.sql) 和 [R6–R9](sql/v0.9.0-trade-reconcile.sql)，逐条确认异常结果为空。
-
-## 九、开发规范
-
-### 9.1 Git 提交规范
-
-采用 Conventional Commits 风格。
-
-常用提交类型：
-
-| 类型 | 说明 |
+| 项目 | 历史证据 |
 |---|---|
-| feat | 新功能 |
-| fix | 修复问题 |
-| refactor | 重构代码 |
-| test | 增加或修改测试 |
-| docs | 文档修改 |
-| chore | 构建、配置及其他维护工作 |
+| Java 17 + MySQL 8.0.46 clean test | 658/658，0 失败、错误、跳过 |
+| Maven package | 653 通过、5 条件跳过，构建成功 |
+| Node / Python | 54/54 与 15/15 |
+| 浏览器 | 11 项，含生命周期、快照、刷新和 390px |
+| 非空账务 | R1–R23 适用检查零异常 |
+| Decimal 独立重放 | 275,967 笔成交，数量、成本、分摊零差异 |
 
-提交示例：
+[Phase 6.2](docs/testing/v0.10.0-phase6.2-acceptance.md) · [开发库迁移](docs/testing/v0.10.0-development-migration-acceptance.md) · [安全审核](docs/testing/v0.10.0-security-review.md)
 
-```bash
-git add .
+## 十、性能与已知限制
 
-git commit -m "feat(user): implement user login"
+Phase 6.2 使用本机 MySQL 8.0.46、Java 17、640 MiB 堆、Hikari 上限 10 和十万笔历史账户，验证既有 account_id、id 组合索引的有界成本读取。P004 将卖出计数并入既有重放，保留完整账务校验。
 
-git push origin main
-```
+特定 8192 行 SQL 批次从约 595 ms 降至 22.8–28.3 ms，属于单条数据库查询测量。默认批次仍为 1024。受控节奏混合流中，重请求实际占比为 12.1% 与 22.1%，普通 P95 为 12.3 ms 与 9.9 ms，窗口内普通及重请求零失败。有限本地样本不代表整体系统提速或 ECS 容量。[性能环境及证据](docs/testing/v0.10.0-phase6.2-performance.md)
 
-### 9.2 开发原则
-
-- 保持 Controller、Service、Mapper 职责清晰。
-- 优先保证业务逻辑正确，再考虑性能优化。
-- 重要业务操作使用数据库事务。
-- 关键业务数据必须具备必要的数据库约束。
-- 密码、密码哈希、JWT、签名密钥 等敏感信息不得写入日志。
-- 新功能应包含必要的单元测试和集成测试。
-- 完成阶段任务后同步更新文档。
-- 避免过早引入复杂架构和不必要的技术。
-
----
-
-## 十、项目范围
-
-后续性能优化与容量评估需基于实际负载。本版本仅在本地环境验收。
+- 十万笔成交完整重放仍有较高延迟。
+- 大规模递归 R4 SQL 由独立 Decimal 流式重放替代，原 SQL 未执行。
+- Vite 存在超过 500 kB 的分块警告。
+- 缺可信离线依赖公告库，不能宣称漏洞检查通过。
+- 行情、交易日历和未来年份覆盖依赖外部数据源。
+- 历史口径未知、缺快照及周期缺失保留空值或降级。
+- 未正式云部署，上线前需目标容量、安全及数据许可确认。
 
 ## 十一、公开部署前的安全待办
 
-Origin 校验覆盖现有写接口。公开部署前需要落实并验证以下措施。
+落实 HTTPS、Secure Cookie、可信 Origin、登录入口速率限制、数据库最小权限、密钥管理、备份恢复、日志轮转及监控。后端与数据库限制在内网或回环，经反向代理公开入口。禁止将含真实用户、密码哈希或认证记录的开发库备份完整上传公开服务器。
 
-- 配置实际前端的可信 Origin，并核对反向代理转发原始 Origin。
-- 跨 Origin 联调时，明确允许的来源和凭证策略。公开访问使用 HTTPS 并验证默认 Secure Cookie、可信 Origin 和反向代理行为。
-- 增加登录频率限制，评估用户名枚举与认证耗时差异。
-- 为应用配置最小权限数据库账号，明确 JWT 密钥轮换、撤销清理及多实例部署时的密钥管理。
-- 验证目标 MySQL 的二进制日志配置及资金事务运行条件。
+建议从空白生产业务库开始，只导入合法可使用的证券、日历和行情。演示账户及交易通过正式模拟接口创建。真实阿里云资源操作属于后续独立授权。
 
-## 十二、项目声明
+## 十二、版本演进与文档导航
 
-TradeSim 是个人学习与工程实践项目，主要用于探索 Java 后端开发及证券交易业务系统设计。
+| 版本 | 已交付重点 |
+|---|---|
+| v0.1.0–v0.4.0 | 用户、前端、开户与资金一致性 |
+| v0.5.0 | BaoStock 采集、同步及证券查询 |
+| v0.6.0–v0.7.0 | JWT、撤销、密码版本和自选 |
+| v0.8.0 | 买入委托与冻结 |
+| v0.9.0 | 下一交易日买卖、T+1、持仓及成交 |
+| v0.10.0 | 资产管理、估值、快照、收益率及性能优化 |
 
-项目中的交易、账户和资金为模拟业务。行情模块使用 BaoStock 历史数据作为输入，详见 [BaoStock 与 JSONL 数据契约](docs/product/v0.5.0-baostock-jsonl-contract.md)。
-
-项目持续开发中，功能及技术架构可能随着实际需求进行调整。
-
----
-
-**Repository:** https://github.com/linjie0j/TradeSim
-
-**Author:** HeHe
-
-**Current Version** v0.9.0
+- [完整 CHANGELOG](CHANGELOG.md)
+- [空库初始化](docs/database/v0.10.0-clean-install.md)
+- [正式迁移与恢复](docs/database/v0.10.0-development-migration-runbook.md)
+- [数据库设计](docs/database/v0.10.0-portfolio-design.md)
+- [资产 API](docs/api/v0.10.0-portfolio-api.md)
+- [交易操作指南](docs/product/v0.9.0-trading-guide.md)
+- [资产前端](docs/product/v0.10.0-portfolio-frontend.md)
+- [快照恢复](docs/operations/v0.10.0-portfolio-recovery.md)
+- [Phase 6](docs/testing/v0.10.0-phase6-acceptance.md)
+- [Phase 6.1](docs/testing/v0.10.0-phase6.1-acceptance.md)
+- [Phase 6.2](docs/testing/v0.10.0-phase6.2-acceptance.md)
