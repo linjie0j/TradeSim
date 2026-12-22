@@ -1,0 +1,7 @@
+# Use only with the Compose loopback publication and an SSH local forward.
+tradesim:
+  jwt:
+    # The tunnel is bound to localhost and is not a public HTTP profile.
+    cookie-secure: false
+  csrf:
+    trusted-origins: http://localhost:${TRADESIM_HTTP_PORT:18080}

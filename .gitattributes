@@ -26,3 +26,11 @@
 # The approved trading.sql ends with an empty line. Preserve its checksum.
 /sql/v0.9.0-trading.sql -text !eol whitespace=blank-at-eol,-blank-at-eof,space-before-tab,cr-at-eol
 /sql/v0.9.0-sell-constraints.sql -text !eol whitespace=blank-at-eol,blank-at-eof,space-before-tab,cr-at-eol
+
+# Deployment files use Linux-compatible line endings.
+deploy/**/*.sh text eol=lf
+deploy/**/*.py text eol=lf
+deploy/**/Dockerfile text eol=lf
+deploy/**/*.conf text eol=lf
+deploy/**/*.cnf text eol=lf
+deploy/**/*.yaml text eol=lf

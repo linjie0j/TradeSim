@@ -140,6 +140,26 @@ class PythonCollectorProcessRunnerTest {
         Files.writeString(working.resolve(properties.getScriptPath()), source);
     }
 
+    @Test
+    void shutdownStopsActiveCollectorAndRejectsNewWork() throws Exception {
+        script("import os, time; print(os.getpid()); time.sleep(60)");
+        FutureTask<ProcessExecutionResult> task = new FutureTask<>(runner::runStockBasic);
+        Thread thread = new Thread(task);
+        thread.start();
+        try {
+            Path log = waitForPidLog();
+            runner.shutdown();
+            task.get(8, TimeUnit.SECONDS);
+            assertStopped(log);
+            var error = assertThrows(MarketDataProcessException.class, runner::runStockBasic);
+            assertEquals(INVALID_CONFIGURATION, error.getReason());
+        } finally {
+            runner.shutdown();
+            thread.interrupt();
+            thread.join(8_000);
+        }
+    }
+
     private void assertConfigurationError(String expectedMessage) {
         MarketDataProcessException error = assertThrows(MarketDataProcessException.class, runner::runStockBasic);
         assertEquals(INVALID_CONFIGURATION, error.getReason());

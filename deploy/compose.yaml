@@ -1,0 +1,91 @@
+name: tradesim
+
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: 10m
+    max-file: "3"
+
+services:
+  tradesim-mysql:
+    image: ${MYSQL_IMAGE:?Set an explicitly verified MySQL image and digest}
+    restart: unless-stopped
+    mem_limit: 640m
+    cpus: 0.80
+    pids_limit: 128
+    stop_grace_period: 60s
+    environment:
+      TZ: Asia/Shanghai
+      MYSQL_ROOT_PASSWORD_FILE: /run/secrets/mysql-root
+    volumes:
+      - mysql-data:/var/lib/mysql
+      - ./docker/mysql/conf.d/tradesim.cnf:/etc/mysql/conf.d/tradesim.cnf:ro
+      - ${TRADESIM_CONFIG_DIR:?Set protected configuration directory}/mysql/root-password:/run/secrets/mysql-root:ro
+      - ${TRADESIM_CONFIG_DIR}/mysql/admin.cnf:/run/secrets/admin.cnf:ro
+      - ${TRADESIM_CONFIG_DIR}/mysql/backup.cnf:/run/secrets/backup.cnf:ro
+    networks:
+      - database-network
+    healthcheck:
+      test: [CMD-SHELL, "mysql --defaults-extra-file=/run/secrets/admin.cnf --batch --skip-column-names -e 'SELECT 1' >/dev/null 2>&1"]
+      interval: 15s
+      timeout: 5s
+      retries: 8
+      start_period: 120s
+    logging: *logging
+
+  tradesim-backend:
+    image: ${BACKEND_IMAGE:?Set verified backend image}
+    init: true
+    restart: unless-stopped
+    mem_limit: 768m
+    cpus: 1.25
+    pids_limit: 160
+    stop_grace_period: 40s
+    environment:
+      TZ: Asia/Shanghai
+      SPRING_PROFILES_ACTIVE: docker,tunnel
+      JAVA_TOOL_OPTIONS: -Xms128m -Xmx384m -XX:+ExitOnOutOfMemoryError -XX:ErrorFile=/app/logs/hs_err_pid%p.log -Xlog:gc*:file=/app/logs/gc.log:time,uptime,level,tags:filecount=3,filesize=5M
+      TRADESIM_DATABASE: ${TRADESIM_DATABASE:-trade_sim_prod}
+      TRADESIM_ORIGIN: http://localhost:${TRADESIM_HTTP_PORT:-18080}
+      TRADESIM_HTTP_PORT: ${TRADESIM_HTTP_PORT:-18080}
+      TRADESIM_MARKET_DATA_SCHEDULER_ENABLED: ${MARKET_SCHEDULER_ENABLED:-false}
+      TRADESIM_ORDERS_EXPIRY_ENABLED: ${ORDER_SCHEDULER_ENABLED:-false}
+      TRADESIM_POSITIONS_T1_RELEASE_ENABLED: ${T1_SCHEDULER_ENABLED:-false}
+      TRADESIM_SNAPSHOT_ENABLED: ${SNAPSHOT_SCHEDULER_ENABLED:-false}
+    volumes:
+      - ${TRADESIM_CONFIG_DIR}/backend:/run/secrets/backend:ro
+      - market-data:/app/data/market-data
+      - backend-logs:/app/logs
+    networks:
+      - frontend-network
+      - database-network
+    depends_on:
+      tradesim-mysql:
+        condition: service_healthy
+    logging: *logging
+
+  tradesim-nginx:
+    image: ${FRONTEND_IMAGE:?Set verified frontend image}
+    restart: unless-stopped
+    mem_limit: 64m
+    cpus: 0.25
+    pids_limit: 32
+    stop_grace_period: 15s
+    ports:
+      - "127.0.0.1:${TRADESIM_HTTP_PORT:-18080}:8080"
+    networks:
+      - frontend-network
+    depends_on:
+      tradesim-backend:
+        condition: service_healthy
+    logging: *logging
+
+networks:
+  frontend-network:
+  database-network:
+    internal: true
+
+volumes:
+  mysql-data:
+  market-data:
+  backend-logs:

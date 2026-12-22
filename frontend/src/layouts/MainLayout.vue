@@ -209,7 +209,7 @@ onUnmounted(() => {
       </nav>
 
       <div class="sidebar-footer">
-        <div class="version-label">TradeSim v0.10.0</div>
+        <div class="version-label">TradeSim v0.11.0</div>
         <div>证券模拟交易平台</div>
       </div>
     </aside>

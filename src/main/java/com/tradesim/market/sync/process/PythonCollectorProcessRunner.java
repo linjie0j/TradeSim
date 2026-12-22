@@ -10,7 +10,10 @@ import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
+import java.util.HashSet;
+import java.util.Set;
 import java.util.concurrent.TimeUnit;
+import jakarta.annotation.PreDestroy;
 import org.springframework.stereotype.Component;
 
 @Component
@@ -19,6 +22,8 @@ public class PythonCollectorProcessRunner {
     private static final long TERMINATION_GRACE_NANOS = Duration.ofSeconds(2).toNanos();
 
     private final MarketDataProcessProperties properties;
+    private final Set<Process> activeProcesses = new HashSet<>();
+    private boolean shuttingDown;
 
     public PythonCollectorProcessRunner(MarketDataProcessProperties properties) {
         this.properties = properties;
@@ -121,12 +126,39 @@ public class PythonCollectorProcessRunner {
         long started = System.nanoTime();
         Process process;
         try {
-            process = builder.start();
+            synchronized (activeProcesses) {
+                if (shuttingDown) {
+                    throw configurationError("采集器正在关闭");
+                }
+                process = builder.start();
+                activeProcesses.add(process);
+            }
         } catch (IOException | SecurityException exception) {
             throw new MarketDataProcessException(START_FAILED,
                     "无法启动 Python 采集进程。解释器：" + executable + "，日志：" + logFile, logFile, exception);
         }
 
+        try {
+            return awaitProcess(process, timeout, timeoutNanos, started, logFile);
+        } finally {
+            synchronized (activeProcesses) {
+                activeProcesses.remove(process);
+            }
+        }
+    }
+
+    @PreDestroy
+    public void shutdown() {
+        List<Process> processes;
+        synchronized (activeProcesses) {
+            shuttingDown = true;
+            processes = List.copyOf(activeProcesses);
+        }
+        processes.forEach(PythonCollectorProcessRunner::terminate);
+    }
+
+    private ProcessExecutionResult awaitProcess(Process process, Duration timeout,
+                                                long timeoutNanos, long started, Path logFile) {
         try {
             if (process.waitFor(timeoutNanos, TimeUnit.NANOSECONDS)) {
                 return new ProcessExecutionResult(process.exitValue(), logFile, Duration.ofNanos(System.nanoTime() - started));

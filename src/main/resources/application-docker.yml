@@ -1,0 +1,42 @@
+server:
+  port: 8080
+  shutdown: graceful
+  forward-headers-strategy: none
+  tomcat:
+    threads:
+      max: 24
+      min-spare: 2
+    max-connections: 128
+    accept-count: 32
+
+spring:
+  config:
+    import: configtree:/run/secrets/backend/
+  lifecycle:
+    timeout-per-shutdown-phase: 30s
+  datasource:
+    url: jdbc:mysql://tradesim-mysql:3306/${TRADESIM_DATABASE:trade_sim_prod}?characterEncoding=UTF-8&connectionTimeZone=Asia/Shanghai&forceConnectionTimeZoneToSession=true
+    username: tradesim_app
+    hikari:
+      maximum-pool-size: 5
+      minimum-idle: 1
+      connection-timeout: 5000
+      validation-timeout: 2000
+
+tradesim:
+  csrf:
+    trusted-origins: ${TRADESIM_ORIGIN}
+  market-data:
+    python-executable: /opt/venv/bin/python
+    working-directory: /app/scripts/market-data
+    script-path: baostock_collector.py
+    output-directory: /app/data/market-data
+    log-directory: /app/logs/market-data
+    scheduler:
+      enabled: ${TRADESIM_MARKET_DATA_SCHEDULER_ENABLED:false}
+  orders:
+    expiry-enabled: ${TRADESIM_ORDERS_EXPIRY_ENABLED:false}
+  positions:
+    t1-release-enabled: ${TRADESIM_POSITIONS_T1_RELEASE_ENABLED:false}
+  snapshot:
+    enabled: ${TRADESIM_SNAPSHOT_ENABLED:false}
