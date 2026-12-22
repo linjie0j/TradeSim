@@ -2,11 +2,15 @@
 
 <img src="frontend/public/logo.webp" alt="TradeSim 标志" width="96">
 
-**当前版本为 v0.10.0。** TradeSim 是面向个人工程实践的证券模拟交易系统，采用 Spring Boot 模块化单体、Vue 3 和 MySQL，实现身份认证、模拟资金、日线限价买卖、T+1、持仓成本，以及资产估值和投资收益分析。
+**当前版本为 v0.11.0。** TradeSim 是面向个人工程实践的证券模拟交易系统，采用 Spring Boot 模块化单体、Vue 3 和 MySQL，实现身份认证、模拟资金、日线限价买卖、T+1、持仓成本，以及资产估值和投资收益分析。v0.11.0 增加 Docker Compose、MySQL 8.4 LTS 容器部署、受控 ECS 运维、备份恢复与升级回退能力。
 
-本项目仅用于模拟交易与软件工程学习，不连接真实证券交易系统，不提供真实资金交易。当前没有正式云服务器部署，也没有经过验证的线上生产容量。
+本项目仅用于模拟交易与软件工程学习，不连接真实证券交易系统，不提供真实资金交易。v0.11.0 已在隔离网络入口的 ECS 完成受控 Docker Compose 部署和隧道验收，不代表公网正式开放或具备大规模生产容量。
 
-[快速运行](#六本地运行) · [空库初始化](docs/database/v0.10.0-clean-install.md) · [资产 API](docs/api/v0.10.0-portfolio-api.md) · [CHANGELOG](CHANGELOG.md) · [验收证据](#九测试与验收)
+[快速运行](#六本地运行) · [Docker 部署](docs/deployment/v0.11.0-docker-deployment.md) · [空库初始化](docs/database/v0.10.0-clean-install.md) · [资产 API](docs/api/v0.11.0-portfolio-api.openapi.json) · [CHANGELOG](CHANGELOG.md) · [验收证据](#九测试与验收)
+
+## v0.11.0 部署入口
+
+部署结构、外置秘密、资源限制和健康检查见 [Docker 部署说明](docs/deployment/v0.11.0-docker-deployment.md)。ECS 受控入口、备份及维护见 [ECS 部署说明](docs/deployment/v0.11.0-aliyun-ecs.md)、[备份恢复](docs/deployment/v0.11.0-backup-and-restore.md)和[升级回退](docs/deployment/v0.11.0-upgrade-and-rollback.md)。云端验收范围及 2 GiB 资源限制见[部署验收](docs/testing/v0.11.0-deployment-acceptance.md)与[资源基线](docs/testing/v0.11.0-resource-baseline.md)。
 
 ## 一、核心功能
 
@@ -157,7 +161,7 @@ flowchart TD
 
 ### 数据库与环境
 
-Java 17、MySQL 8.0.46、Node 22 与 Python 3.13 已有验证。先按 [空库初始化手册](docs/database/v0.10.0-clean-install.md) 建库。应用不会自动执行全套迁移。
+Java 17、MySQL 8.0.46、Node 22 与 Python 3.13 已完成本地验证。v0.11.0 还在 MySQL 8.4.13 空库完成 21 表初始化。先按 [空库初始化手册](docs/database/v0.10.0-clean-install.md) 建库。应用不会自动执行全套迁移。
 
 从 v0.9.0 升级时，备份并验证恢复后，按顺序执行 portfolio、market-price-basis、portfolio-constraints、snapshot-publication 和 phase62-return-reasons 五份正式增量。冻结原件含历史目标库守卫，应按手册审查执行副本，禁止盲跑。已迁移数据库不得重复执行。Phase 6.1 收益率草案已被 Phase 6.2 替代。
 
@@ -188,7 +192,7 @@ Java 17、MySQL 8.0.46、Node 22 与 Python 3.13 已有验证。先按 [空库�
 ~~~bash
 ./mvnw clean test
 ./mvnw package
-java -jar target/tradesim-0.10.0.jar --spring.profiles.active=local
+java -jar target/tradesim-0.11.0.jar --spring.profiles.active=local
 ~~~
 
 local profile 只用于回环 HTTP，将 Cookie Secure 关闭。HTTPS 部署保留默认 Secure=true。后端默认 8080，前端开发端 5173。
@@ -209,7 +213,7 @@ npm ci
 npm run build
 ~~~
 
-生产资源为 frontend/dist，后端为 target/tradesim-0.10.0.jar。静态服务器提供 dist，并将同源 /api 代理至后端。Vue Router history 路由刷新应回退 index.html。Vite 开发代理不进入 dist，需要单独配置生产反向代理。
+生产资源为 frontend/dist，后端为 target/tradesim-0.11.0.jar。推荐使用仓库内 Docker Compose 及 Nginx 容器部署静态资源，并将同源 /api 代理至后端。Vue Router history 路由刷新应回退 index.html。
 
 ## 七、行情采集
 
@@ -218,9 +222,9 @@ npm run build
 以下参数由源码定义。日期应选择可信日历确认、已收盘且数据源提供完整日线的区间。
 
 ~~~bash
-java -jar target/tradesim-0.10.0.jar --market-data.command=security-basic
-java -jar target/tradesim-0.10.0.jar --market-data.command=trade-calendar --market-data.start-date=2026-01-01 --market-data.end-date=2026-12-31
-java -jar target/tradesim-0.10.0.jar --market-data.command=daily-bar --market-data.start-date=2026-12-10 --market-data.end-date=2026-12-21
+java -jar target/tradesim-0.11.0.jar --market-data.command=security-basic
+java -jar target/tradesim-0.11.0.jar --market-data.command=trade-calendar --market-data.start-date=2026-01-01 --market-data.end-date=2026-12-31
+java -jar target/tradesim-0.11.0.jar --market-data.command=daily-bar --market-data.start-date=2026-12-10 --market-data.end-date=2026-12-21
 ~~~
 
 首次完整日线导入可使用 initial-daily-bar，日期参数相同。同步前核验目标、备份和后台任务，增量行情可能触发等待该行情的交易业务，应按维护流程执行。
@@ -251,7 +255,7 @@ python scripts/phase21_contract.py
 
 条件测试还依赖合法行情快照目录、help-smoke 开关及 Python。通过和跳过必须分别记录。浏览器使用 dist、同源代理及隔离身份。性能工具绑定专属实例，见 [复现说明](scripts/performance/README.md)。
 
-本轮发布回归 clean test 与 package 均为 658/658，零失败、错误和跳过。Node 54/54、Python 采集器 15/15、空库工具 8/8，13 份 SQL 从零初始化 21 表通过。生产 JAR 与 dist 完成隔离身份和空状态联调。[本轮最终验收及范围限制](docs/testing/v0.10.0-final-release-acceptance.md)
+v0.11.0 已在 MySQL 8.0.46/Java 17 完成 664 项 clean test，失败、错误、跳过均为 0。Node 54/54、行情 Python 15/15、空库工具 10/10，npm/Vite build 及当前与历史 OpenAPI 校验通过。MySQL 8.4.13 的 21 表初始化和带测试 Maven package 均完成，664 项通过，失败、错误、跳过均为 0。面向真实空生产库的注册、认证、资金、证券、委托和撤单接口及 1440/390 Chrome 隧道验收已完成。细节见 [本轮部署验收](docs/testing/v0.11.0-deployment-acceptance.md)与[资源基线](docs/testing/v0.11.0-resource-baseline.md)。
 
 以下为 Phase 6.2 已接受的历史记录。
 
@@ -278,18 +282,22 @@ Phase 6.2 使用本机 MySQL 8.0.46、Java 17、640 MiB 堆、Hikari 上限 10 �
 - 缺可信离线依赖公告库，不能宣称漏洞检查通过。
 - 行情、交易日历和未来年份覆盖依赖外部数据源。
 - 历史口径未知、缺快照及周期缺失保留空值或降级。
-- 未正式云部署，上线前需目标容量、安全及数据许可确认。
+- v0.11.0 仅在回环端口经 SSH 隧道受控云端运行，未开放公网。
+- 日线覆盖区间有限，数据源交易日历不含 2027 年。非空历史估值、收益图、T+1 解禁和完整演示账本链尚未验收。
+- MySQL 8.4 完整 Maven package、每日备份和独立恢复、MySQL/Docker 重启、应用更新与回退、并发资源测试须按验收文档记录。
+- 开放公网前须核对域名及ICP备案、TLS、精确安全组、限流、演示账户管理、异地备份及行情数据权利。见 [公开访问准备](docs/deployment/v0.11.0-public-access-plan.md)。
 
 ## 十一、公开部署前的安全待办
 
 落实 HTTPS、Secure Cookie、可信 Origin、登录入口速率限制、数据库最小权限、密钥管理、备份恢复、日志轮转及监控。后端与数据库限制在内网或回环，经反向代理公开入口。禁止将含真实用户、密码哈希或认证记录的开发库备份完整上传公开服务器。
 
-建议从空白生产业务库开始，只导入合法可使用的证券、日历和行情。演示账户及交易通过正式模拟接口创建。真实阿里云资源操作属于后续独立授权。
+建议从空白生产业务库开始，只导入合法可使用的证券、日历和行情。演示账户及交易通过正式模拟接口创建。变更阿里云计费资源或公开访问配置需另行完成授权与评估。
 
 ## 十二、版本演进与文档导航
 
 | 版本 | 已交付重点 |
 |---|---|
+| v0.11.0 | Docker Compose、MySQL 8.4 LTS、受控 ECS 部署、备份恢复及运维脚本 |
 | v0.1.0–v0.4.0 | 用户、前端、开户与资金一致性 |
 | v0.5.0 | BaoStock 采集、同步及证券查询 |
 | v0.6.0–v0.7.0 | JWT、撤销、密码版本和自选 |
@@ -308,3 +316,8 @@ Phase 6.2 使用本机 MySQL 8.0.46、Java 17、640 MiB 堆、Hikari 上限 10 �
 - [Phase 6](docs/testing/v0.10.0-phase6-acceptance.md)
 - [Phase 6.1](docs/testing/v0.10.0-phase6.1-acceptance.md)
 - [Phase 6.2](docs/testing/v0.10.0-phase6.2-acceptance.md)
+- [Docker 部署](docs/deployment/v0.11.0-docker-deployment.md)
+- [ECS 运维](docs/deployment/v0.11.0-aliyun-ecs.md)
+- [备份恢复](docs/deployment/v0.11.0-backup-and-restore.md)
+- [升级回退](docs/deployment/v0.11.0-upgrade-and-rollback.md)
+- [部署验收](docs/testing/v0.11.0-deployment-acceptance.md)
