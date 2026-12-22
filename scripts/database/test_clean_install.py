@@ -58,6 +58,30 @@ class CleanInstallTest(unittest.TestCase):
         cursor.fetchone.return_value = identity
         self.assertEqual(identity, module.verify_identity(cursor, SimpleNamespace(database="ts_install", expected_uuid="expected", port=11986)))
 
+    def test_mysql84_requires_explicit_selection(self):
+        cursor = Mock()
+        identity = ("ts_install", "expected", 11988, "8.4.13", 1, 1, "STRICT_TRANS_TABLES", "/data/")
+        cursor.fetchone.return_value = identity
+        args = SimpleNamespace(database="ts_install", expected_uuid="expected", port=11988)
+        with self.assertRaises(ValueError):
+            module.verify_identity(cursor, args)
+        args.mysql_series = "8.4"
+        self.assertEqual(identity, module.verify_identity(cursor, args))
+        cursor.fetchone.return_value = identity[:4] + (1, 0) + identity[6:]
+        with self.assertRaises(ValueError):
+            module.verify_identity(cursor, args)
+
+    def test_tunnel_keeps_explicit_server_identity(self):
+        cursor = Mock()
+        identity = ("ts_install", "expected", 3306, "8.4.13", 1, 1, "STRICT_TRANS_TABLES", "/data/")
+        cursor.fetchone.return_value = identity
+        args = SimpleNamespace(database="ts_install", expected_uuid="expected", port=11989,
+                               expected_server_port=3306, mysql_series="8.4")
+        self.assertEqual(identity, module.verify_identity(cursor, args))
+        args.expected_uuid = "wrong"
+        with self.assertRaises(ValueError):
+            module.verify_identity(cursor, args)
+
 
 if __name__ == "__main__":
     unittest.main()

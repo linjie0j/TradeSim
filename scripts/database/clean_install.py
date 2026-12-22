@@ -123,10 +123,12 @@ def load_chain(repository):
 def verify_identity(cursor, args):
     cursor.execute("SELECT DATABASE(),@@server_uuid,@@port,VERSION(),@@foreign_key_checks,@@unique_checks,@@sql_mode,@@datadir")
     identity = cursor.fetchone()
-    if identity[:3] != (args.database, args.expected_uuid, args.port):
+    expected_port = getattr(args, "expected_server_port", None) or args.port
+    if identity[:3] != (args.database, args.expected_uuid, expected_port):
         raise ValueError("Target identity differs from explicit expectations")
-    if not identity[3].startswith("8.0.") or tuple(identity[4:6]) != (1, 1):
-        raise ValueError("Require MySQL 8.0 with foreign keys and uniqueness enabled")
+    series = getattr(args, "mysql_series", "8.0")
+    if series not in {"8.0", "8.4"} or not identity[3].startswith(series + ".") or tuple(identity[4:6]) != (1, 1):
+        raise ValueError("Require the explicitly selected MySQL series with foreign keys and uniqueness enabled")
     if "STRICT_TRANS_TABLES" not in identity[6] and "STRICT_ALL_TABLES" not in identity[6]:
         raise ValueError("Strict SQL mode is required")
     return identity
@@ -136,9 +138,13 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--host", required=True)
     parser.add_argument("--port", required=True, type=int)
+    parser.add_argument("--expected-server-port", type=int,
+                        help="Explicit server-side port when a controlled SSH tunnel translates the port")
     parser.add_argument("--database", required=True, type=validate_database)
     parser.add_argument("--user", required=True)
     parser.add_argument("--expected-uuid", required=True)
+    parser.add_argument("--mysql-series", choices=("8.0", "8.4"), default="8.0",
+                        help="Explicitly select 8.4 for a reviewed LTS installation")
     parser.add_argument("--password-env", required=True)
     parser.add_argument("--evidence-dir", required=True, type=Path)
     parser.add_argument("--apply", action="store_true", help="Without this flag, verify and render only")

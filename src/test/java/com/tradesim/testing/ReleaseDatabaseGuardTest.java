@@ -24,4 +24,16 @@ class ReleaseDatabaseGuardTest {
         assertThrows(IllegalStateException.class,
                 () -> verifyServer(cleanRerunUrl, "trade_sim_test", 11987, "8.0.46", cleanUuid, null));
     }
+
+    @Test void mysql84CompatibilityTargetRequiresExactVersionAndUuid() {
+        var url = urlFor("11988");
+        String uuid = "6e5583be-2f7e-45dc-9976-761c8a0cd222";
+        verifyServer(url, "trade_sim_test", 11988, "8.4.13", uuid, uuid);
+        assertThrows(IllegalStateException.class,
+                () -> verifyServer(url, "trade_sim_prod", 11988, "8.4.13", uuid, uuid));
+        assertThrows(IllegalStateException.class,
+                () -> verifyServer(url, "trade_sim_test", 11988, "8.4.13", uuid, null));
+        assertThrows(IllegalStateException.class,
+                () -> verifyServer(url, "trade_sim_test", 11988, "8.0.46", uuid, uuid));
+    }
 }

@@ -1,0 +1,11 @@
+[Unit]
+Description=TradeSim daily local database backup
+
+[Timer]
+OnCalendar=*-*-* 03:20:00 Asia/Shanghai
+RandomizedDelaySec=300
+Persistent=true
+Unit=tradesim-backup.service
+
+[Install]
+WantedBy=timers.target

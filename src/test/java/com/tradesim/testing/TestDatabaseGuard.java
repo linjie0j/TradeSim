@@ -23,7 +23,7 @@ public final class TestDatabaseGuard
 
     static String urlFor(String port) {
         if (!port.equals("3306") && !port.equals("11972") && !port.equals("11982") && !port.equals("11984")
-                && !port.equals("11986") && !port.equals("11987")) {
+                && !port.equals("11986") && !port.equals("11987") && !port.equals("11988")) {
             throw new IllegalStateException("数据库测试端口必须为3306或白名单隔离MySQL端口");
         }
         return TEST_JDBC_URL_PREFIX + port + "/" + TEST_DATABASE;
@@ -38,7 +38,8 @@ public final class TestDatabaseGuard
         if (!TEST_DATABASE.equals(database) || !urlFor(Integer.toString(port)).equals(expected)
                 || ((port == 11972 || port == 11982 || port == 11984 || port == 11986 || port == 11987)
                 && !"8.0.46".equals(version))
-                || ((port == 11986 || port == 11987) && (expectedServerUuid == null || expectedServerUuid.isBlank()
+                || (port == 11988 && !"8.4.13".equals(version))
+                || ((port == 11986 || port == 11987 || port == 11988) && (expectedServerUuid == null || expectedServerUuid.isBlank()
                 || !expectedServerUuid.equals(serverUuid)))) {
             throw new IllegalStateException("Unexpected test database server");
         }

@@ -26,6 +26,13 @@ elif port in ('11986','11987'):
     if identity[:5]!=('trade_sim_test',int(port),'8.0.46',os.environ.get('TRADESIM_TEST_DB_EXPECTED_UUID'),'127.0.0.1') \
             or identity[5:7]!=(1,1) or 'STRICT' not in identity[7]:
         raise RuntimeError('isolated audit database identity verification failed')
+elif port=='11988':
+    c=pymysql.connect(host='127.0.0.1',port=11988,user='root',password=os.environ['DB_PASSWORD'],
+                      database='trade_sim_test',autocommit=True)
+    identity=q('select database(),@@port,version(),@@server_uuid,@@foreign_key_checks,@@unique_checks,@@sql_mode')[0]
+    if identity[:4]!=('trade_sim_test',11988,'8.4.13',os.environ.get('TRADESIM_TEST_DB_EXPECTED_UUID')) \
+            or not identity[3] or identity[4:6]!=(1,1) or 'STRICT' not in identity[6]:
+        raise RuntimeError('isolated MySQL 8.4 audit database identity verification failed')
 else:
     raise RuntimeError('unrecognized test database port')
 account=int(sys.argv[1])
